@@ -15,7 +15,7 @@ const state={
   draftDirection:'geradeaus',
   dimensions:true,
   angles:true,
-  scrollOffset:0
+  keyboardGap:8
 };
 
 function uid(){return crypto.randomUUID?.()||`${Date.now()}-${Math.random()}`;}
@@ -114,6 +114,7 @@ function renderCommandRows(){
     if(c.mode==='coordinates'||c.mode==='xy'){const x=document.createElement('input');x.type='number';x.inputMode='decimal';x.value=c.relX??'';x.placeholder='X';x.className='coord';const y=document.createElement('input');y.type='number';y.inputMode='decimal';y.value=c.relY??'';y.placeholder='Y';y.className='coord';const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';ok.onclick=()=>updateCoordinateCommand(c,index,Number(x.value),Number(y.value));row.append(mode,x,y,ok);root.append(row);return;}
     if(c.mode==='dictation'){const dict=document.createElement('textarea');dict.className='draft-dictation';dict.value=c.dictation||c.text_original||'';const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';ok.onclick=()=>{c.dictation=dict.value;const parsed=parseText(dict.value);if(parsed[0])Object.assign(c,parsed[0],{mode:'dictation',dictation:dict.value});recalculate();scrollToCanvasAndFocus();};row.append(mode,dict,ok);root.append(row);return;}
     const measure=document.createElement('input');measure.type='number';measure.inputMode='decimal';measure.step='0.1';measure.value=formatLength(c.laenge_cm).replace(',','.');measure.className='measure';
+    measure.addEventListener('focus',()=>positionDraftAboveKeyboard(measure));
     measure.addEventListener('change',()=>{c.laenge_cm=Number(measure.value.replace(',','.'));recalculate();});
     const re=document.createElement('button');re.textContent='RE';re.className=c.typ==='rechts'?'direction active':'direction';
     const li=document.createElement('button');li.textContent='LI';li.className=c.typ==='links'?'direction active':'direction';
@@ -177,16 +178,32 @@ function buildDraftMode(row,mode){
     state.commands.push({id:makeId(),typ,winkel,laenge_cm:length,text_original:`${length}`,status:'ok',mode:'standard'});
     renderCommandRows();recalculate();zoomLatest();scrollToCanvasAndFocus();
   };
-  row.append(measure,re,li,ok);measure.focus();
+  row.append(measure,re,li,ok);measure.addEventListener('focus',()=>positionDraftAboveKeyboard(measure));measure.focus();
 }
 function focusDraft(){scrollToCanvasAndFocus();}
 function scrollToCanvasAndFocus(){
   requestAnimationFrame(()=>{
     const draft=$('commandRows')?.querySelector('.draft-row');
-    const target=draft?.querySelector('.measure');
-    if(target)try{target.focus({preventScroll:true});}catch{target.focus();}
-    window.scrollTo({top:0,behavior:'auto'});
-    if(state.scrollOffset>0)window.scrollBy({top:state.scrollOffset,behavior:'auto'});
+    const target=draft?.querySelector('.measure') || draft?.querySelector('input');
+    if(target){
+      try{target.focus({preventScroll:true});}catch{target.focus();}
+      positionDraftAboveKeyboard(target);
+      setTimeout(()=>positionDraftAboveKeyboard(target),120);
+    }
+  });
+}
+function positionDraftAboveKeyboard(target){
+  requestAnimationFrame(()=>{
+    const row=target.closest('.command-row');
+    if(!row)return;
+    const rect=row.getBoundingClientRect();
+    const vv=window.visualViewport;
+    const viewportTop=vv?.offsetTop||0;
+    const viewportBottom=viewportTop+(vv?.height||window.innerHeight);
+    const keyboardTop=viewportBottom;
+    const desiredBottom=keyboardTop-Math.max(0,state.keyboardGap);
+    const delta=rect.bottom-desiredBottom;
+    if(Math.abs(delta)>1)window.scrollBy({top:delta,behavior:'auto'});
   });
 }
 function addCoordinate(relX,relY){
@@ -317,11 +334,11 @@ $('newFolder').onclick=newFolder;
 $('drawingTitle').onclick=renameDrawing;
 $('backButton').onclick=()=>saveDrawing(true);
 $('fitButton').onclick=fitView;
-$('settingsButton').onclick=()=>{$('drawingGridSetting').checked=state.grid;$('drawingDimensionsSetting').checked=state.dimensions;$('drawingAnglesSetting').checked=state.angles;$('drawingScrollOffsetSetting').value=state.scrollOffset;$('settingsDialog').showModal();};
+$('settingsButton').onclick=()=>{$('drawingGridSetting').checked=state.grid;$('drawingDimensionsSetting').checked=state.dimensions;$('drawingAnglesSetting').checked=state.angles;$('drawingScrollOffsetSetting').value=state.keyboardGap;$('settingsDialog').showModal();};
 $('drawingGridSetting').onchange=e=>{state.grid=e.target.checked;draw();};
 $('drawingDimensionsSetting').onchange=e=>{state.dimensions=e.target.checked;localStorage.setItem('aufmass-dimensions',String(state.dimensions));draw();};
 $('drawingAnglesSetting').onchange=e=>{state.angles=e.target.checked;localStorage.setItem('aufmass-angles',String(state.angles));draw();};
-$('drawingScrollOffsetSetting').onchange=e=>{state.scrollOffset=Math.max(0,Number(e.target.value)||0);localStorage.setItem('aufmass-scroll-offset',String(state.scrollOffset));};
+$('drawingScrollOffsetSetting').onchange=e=>{state.keyboardGap=Math.max(0,Number(e.target.value)||0);localStorage.setItem('aufmass-keyboard-gap',String(state.keyboardGap));};
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('active',x===b));
   $('libraryMain').hidden=b.dataset.view!=='library';$('settingsMain').hidden=b.dataset.view!=='settings';
@@ -329,7 +346,7 @@ document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
 $('gridSetting').onchange=e=>{state.grid=e.target.checked;localStorage.setItem('aufmass-grid',String(state.grid));};
 $('dimensionsSetting').onchange=e=>{state.dimensions=e.target.checked;localStorage.setItem('aufmass-dimensions',String(state.dimensions));};
 $('anglesSetting').onchange=e=>{state.angles=e.target.checked;localStorage.setItem('aufmass-angles',String(state.angles));};
-$('scrollOffsetSetting').onchange=e=>{state.scrollOffset=Math.max(0,Number(e.target.value)||0);localStorage.setItem('aufmass-scroll-offset',String(state.scrollOffset));};
+$('scrollOffsetSetting').onchange=e=>{state.keyboardGap=Math.max(0,Number(e.target.value)||0);localStorage.setItem('aufmass-keyboard-gap',String(state.keyboardGap));};
 $('dxfButton').onclick=()=>download(new Blob([exportDXF(state.commands)],{type:'application/dxf'}),`${state.drawing?.name||'Grundriss'}.dxf`);
 $('jsonButton').onclick=()=>download(new Blob([JSON.stringify({name:state.drawing?.name,commands:state.commands},null,2)],{type:'application/json'}),`${state.drawing?.name||'Grundriss'}.json`);
 $('pngButton').onclick=()=>{$('floorplan').toBlob(b=>download(b,`${state.drawing?.name||'Grundriss'}.png`),'image/png');};
@@ -337,9 +354,13 @@ $('shareButton').onclick=async()=>{const file=new File([exportDXF(state.commands
 state.grid=localStorage.getItem('aufmass-grid')==='true';
 state.dimensions=localStorage.getItem('aufmass-dimensions')!== 'false';
 state.angles=localStorage.getItem('aufmass-angles')!== 'false';
-state.scrollOffset=Math.max(0,Number(localStorage.getItem('aufmass-scroll-offset'))||0);
-$('gridSetting').checked=state.grid;$('dimensionsSetting').checked=state.dimensions;$('anglesSetting').checked=state.angles;$('scrollOffsetSetting').value=state.scrollOffset;
+state.keyboardGap=Math.max(0,Number(localStorage.getItem('aufmass-keyboard-gap')??localStorage.getItem('aufmass-scroll-offset'))||8);
+$('gridSetting').checked=state.grid;$('dimensionsSetting').checked=state.dimensions;$('anglesSetting').checked=state.angles;$('scrollOffsetSetting').value=state.keyboardGap;
 storage.requestPersistentStorage();refreshProjects();
 window.addEventListener('resize',draw);
+window.visualViewport?.addEventListener('resize',()=>{
+  const focused=document.activeElement;
+  if(focused?.classList.contains('measure'))positionDraftAboveKeyboard(focused);
+});
 if('serviceWorker'in navigator){navigator.serviceWorker.register('./sw.js').then(r=>r.addEventListener('updatefound',()=>{const w=r.installing;w?.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)$('updateBanner').hidden=false;});}));}
 $('reloadButton').onclick=()=>navigator.serviceWorker.getRegistration().then(r=>r?.waiting?.postMessage('SKIP_WAITING'));
