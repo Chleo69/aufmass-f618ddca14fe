@@ -16,6 +16,7 @@ main{padding:12px}.folders{display:grid;gap:10px}
 .folder-card.collapsed>.drawing-link{display:none}.folder-head{gap:4px}.folder-head .new-drawing{font-size:12px;white-space:nowrap}
 .folder-card.collapsed>.drawing-row{display:none}.drawing-row{display:grid;grid-template-columns:1fr auto;gap:5px;margin-top:5px}.drawing-row .drawing-link{margin:0}.delete-drawing,.delete-item{background:#f8d7da;color:#7f1d1d}.folder-head .delete-item{font-size:12px}
 .folder-collapse{min-width:44px;padding:8px}.folder-head{display:flex}.folder-title{flex:1}.delete-drawing,.delete-item{width:44px;padding:8px;font-size:20px}
+.numpad{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:6px 0}.numpad button{min-height:48px;font-size:20px}.command-row .measure,.command-row .angle-measure{caret-color:transparent}
 .save-close{width:100%;background:#087ea4;color:white;margin-top:10px}.export-area{margin-top:8px}.export-area h2{font-size:16px}.export-buttons{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
 dialog{border:0;border-radius:12px;width:min(420px,calc(100% - 24px));padding:18px}dialog::backdrop{background:#0008}dialog input{width:100%;min-height:44px}.dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
 #updateBanner{position:fixed;bottom:env(safe-area-inset-bottom);left:0;right:0;background:#ffcf66;padding:10px;text-align:center}
