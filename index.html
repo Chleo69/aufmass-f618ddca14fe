@@ -2,8 +2,8 @@
 <html lang="de">
 <head>
   <meta charset="utf-8">
-  <meta name="robots" content="noindex, nofollow">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#12304a">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -13,58 +13,71 @@
   <title>Aufmaß</title>
 </head>
 <body>
-  <header><h1>Aufmaß</h1><label class="project-name">Projekt <input id="projectName" value="Grundriss" autocomplete="off"></label></header>
-  <main>
-    <section class="input-section">
-      <textarea id="dictation" rows="4" inputmode="text" autocapitalize="off" autocorrect="off" placeholder="Zum Beispiel: Linie 400 dann rechts 300 dann schließen" autofocus="false"></textarea>
-      <div class="row">
-        <button id="applyButton" class="primary">Übernehmen</button>
-        <button id="micButton" hidden>🎤 Mikrofon</button>
+  <section id="libraryView" class="view">
+    <nav class="top-tabs">
+      <button class="tab active" data-view="library">Projekte</button>
+      <button class="tab" data-view="settings">Einstellungen</button>
+    </nav>
+    <main id="libraryMain">
+      <h1>Projekte</h1>
+      <div id="projectFolders" class="folders"></div>
+      <div class="library-actions">
+        <button id="newFolder">Neues Projekt</button>
+        <button id="newDrawing">Neue Zeichnung</button>
       </div>
-      <p class="hint">Für iOS-Diktat das Mikrofon-Symbol der Tastatur nutzen.</p>
-      <label class="toggle"><input id="speechToggle" type="checkbox"> Sprachausgabe</label>
-    </section>
-    <section>
-      <h2>Befehle</h2>
-      <ol id="commandList" class="command-list"></ol>
-      <p id="metrics" class="metrics"></p>
-    </section>
-    <section class="canvas-section">
-      <div class="canvas-toolbar">
-        <label class="toggle"><input id="gridToggle" type="checkbox"> Raster</label>
-        <button id="resetView">Ansicht zurücksetzen</button>
-      </div>
-      <canvas id="floorplan" aria-label="Grundriss-Zeichenfläche"></canvas>
-      <p id="scaleDisplay" class="scale"></p>
-    </section>
-    <section class="actions">
-      <h2>Projekt</h2>
-      <div class="grid-buttons">
-        <button id="newProject">Neu</button><button id="projectsButton">Öffnen</button>
-        <button id="renameProject">Umbenennen</button><button id="duplicateProject">Duplizieren</button>
-        <button id="deleteProject">Löschen</button>
-      </div>
-      <h2>Export</h2>
-      <div class="grid-buttons">
-        <button id="dxfButton">DXF</button><button id="shareButton">Teilen</button>
-        <button id="pngButton">PNG</button><button id="jsonButton">JSON</button>
-        <label class="file-button" for="importInput">JSON importieren</label><input id="importInput" type="file" accept="application/json,.json" hidden>
-      </div>
-    </section>
-  </main>
+    </main>
+    <main id="settingsMain" hidden>
+      <h1>Einstellungen</h1>
+      <label class="setting"><span>Raster</span><input id="gridSetting" type="checkbox" role="switch"></label>
+      <label class="setting"><span>Sprachausgabe</span><input id="speechSetting" type="checkbox" role="switch"></label>
+    </main>
+  </section>
 
-  <dialog id="editDialog">
+  <section id="drawingView" class="view" hidden>
+    <header class="drawing-header">
+      <button id="backButton" aria-label="Zur Projektliste">‹</button>
+      <h1 id="drawingTitle">Zeichnung</h1>
+      <button id="settingsButton" aria-label="Einstellungen">⚙</button>
+    </header>
+    <div class="canvas-wrap">
+      <canvas id="floorplan" aria-label="Grundriss-Zeichenfläche"></canvas>
+      <button id="fitButton" class="fit-button" aria-label="Ganze Zeichnung anzeigen">▭</button>
+    </div>
+
+    <section class="drawing-tools">
+      <div class="voice-row">
+        <textarea id="dictation" rows="2" inputmode="text" autocapitalize="off" autocorrect="off" placeholder="Sprachbefehl oder Diktat"></textarea>
+        <button id="applyButton">Übernehmen</button>
+        <button id="micButton" hidden>🎤</button>
+      </div>
+      <div id="commandRows" class="command-rows"></div>
+      <button id="saveClose" class="save-close">Speichern und schließen</button>
+      <section class="export-area">
+        <h2>Export</h2>
+        <div class="export-buttons">
+          <button id="dxfButton">DXF</button>
+          <button id="shareButton">Teilen</button>
+          <button id="pngButton">PNG</button>
+          <button id="jsonButton">JSON</button>
+        </div>
+      </section>
+    </section>
+  </section>
+
+  <dialog id="textDialog">
     <form method="dialog">
-      <h2>Befehl bearbeiten</h2>
-      <input id="editOriginal" type="hidden">
-      <label>Länge cm <input id="editLength" type="number" min="0" step="0.1"></label>
-      <label>Winkel <input id="editAngle" type="number" step="1"></label>
-      <label>Richtung <select id="editDirection"><option value="geradeaus">Geradeaus</option><option value="rechts">Rechts</option><option value="links">Links</option></select></label>
-      <div class="dialog-actions"><button value="cancel">Abbrechen</button><button id="editSave" value="default">Speichern</button></div>
+      <h2 id="textDialogTitle"></h2>
+      <input id="textDialogInput" autocomplete="off">
+      <div class="dialog-actions"><button value="cancel">Abbrechen</button><button id="textDialogOk" value="default">OK</button></div>
     </form>
   </dialog>
-  <dialog id="confirmDialog"><form method="dialog"><p id="confirmText"></p><div class="dialog-actions"><button value="cancel">Abbrechen</button><button id="confirmYes" value="default">Bestätigen</button></div></form></dialog>
-  <dialog id="projectsDialog"><form method="dialog"><h2>Projekte</h2><div id="projectsList"></div><button value="cancel">Schließen</button></form></dialog>
+  <dialog id="settingsDialog">
+    <form method="dialog">
+      <h2>Einstellungen</h2>
+      <label class="setting"><span>Raster</span><input id="drawingGridSetting" type="checkbox" role="switch"></label>
+      <div class="dialog-actions"><button value="default">Schließen</button></div>
+    </form>
+  </dialog>
   <div id="updateBanner" hidden>Neue Version verfügbar <button id="reloadButton">Neu laden</button></div>
   <script type="module" src="./app.js"></script>
 </body>
