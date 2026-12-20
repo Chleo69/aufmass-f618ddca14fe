@@ -37,7 +37,8 @@ function renderLibrary(){
     const title=document.createElement('button');title.className='folder-title';title.textContent=`▾ ${folder.name}`;
     title.onclick=()=>{card.classList.toggle('collapsed');};
     const rename=document.createElement('button');rename.className='rename';rename.textContent='Umbenennen';rename.onclick=()=>textDialog('Projekt umbenennen',folder.name,async name=>{folder.name=name;await storage.saveProject(folder);refreshProjects();});
-    head.append(title,rename);card.append(head);
+    const addDrawing=document.createElement('button');addDrawing.className='new-drawing';addDrawing.textContent='Neue Zeichnung';addDrawing.onclick=e=>{e.stopPropagation();newDrawing(folder.id);};
+    head.append(title,rename,addDrawing);card.append(head);
     for(const drawing of drawings.filter(d=>d.folderId===folder.id)){
       const b=document.createElement('button');b.className='drawing-link';b.textContent=drawName(drawing);b.onclick=()=>openDrawing(drawing);card.append(b);
     }
@@ -59,17 +60,23 @@ async function newFolder(){
     await storage.saveProject({id:uid(),type:'folder',name,updated:Date.now()});refreshProjects();
   });
 }
-async function newDrawing(){
-  const folders=state.projects.filter(p=>p.type==='folder');
-  const folderId=folders[0]?.id||null;
-  const drawing={id:uid(),type:'drawing',folderId,name:'Neue Zeichnung',commands:[],updated:Date.now()};
-  await storage.saveProject(drawing);openDrawing(drawing);
+async function newDrawing(folderId){
+  textDialog('Name der neuen Zeichnung','Zeichnung',async name=>{
+    const drawing={id:uid(),type:'drawing',folderId:folderId||null,name,commands:[],updated:Date.now()};
+    await storage.saveProject(drawing);openDrawing(drawing);
+  });
 }
 function openDrawing(drawing){
   state.drawing=drawing;state.commands=(drawing.commands||[]).map(c=>({...c}));
   $('libraryView').hidden=true;$('drawingView').hidden=false;
   $('drawingTitle').textContent=drawing.name||'Zeichnung';
   renderCommandRows();render();requestAnimationFrame(fitView);
+}
+function renameDrawing(){
+  if(!state.drawing)return;
+  textDialog('Name der Zeichnung',state.drawing.name||'',async name=>{
+    state.drawing.name=name;$('drawingTitle').textContent=name;await saveDrawing(false);refreshProjects();
+  });
 }
 function closeDrawing(){
   $('drawingView').hidden=true;$('libraryView').hidden=false;refreshProjects();
@@ -85,31 +92,56 @@ function commandLabel(c){
 }
 function renderCommandRows(){
   const root=$('commandRows');root.innerHTML='';
-  state.commands.filter(c=>c.typ!=='schließen').forEach((c,index)=>{
+  const commands=[...state.commands].filter(c=>c.typ!=='schließen').reverse();
+  commands.forEach(c=>{
+    const index=state.commands.indexOf(c);
     const row=document.createElement('div');row.className='command-row';
+    const mode=makeModeSelect();
+    mode.value='standard';
+    mode.onchange=()=>switchRowMode(row,c,mode.value);
     const measure=document.createElement('input');measure.type='number';measure.inputMode='decimal';measure.step='0.1';measure.value=formatLength(c.laenge_cm).replace(',','.');measure.className='measure';
     measure.addEventListener('change',()=>{c.laenge_cm=Number(measure.value.replace(',','.'));recalculate();});
     const re=document.createElement('button');re.textContent='RE';re.className=c.typ==='rechts'?'direction active':'direction';
     const li=document.createElement('button');li.textContent='LI';li.className=c.typ==='links'?'direction active':'direction';
     const setDir=dir=>{re.classList.toggle('active',dir==='rechts');li.classList.toggle('active',dir==='links');c.typ=dir;c.winkel=dir==='rechts'?90:-90;recalculate();};
     re.onclick=()=>setDir('rechts');li.onclick=()=>setDir('links');
-    const angle=document.createElement('input');angle.type='number';angle.inputMode='numeric';angle.value=Math.abs(c.winkel||90);angle.className='angle';
-    angle.addEventListener('change',()=>{const n=Number(angle.value)||0; if(c.typ==='links')c.winkel=-n;else c.winkel=n||90;recalculate();});
     const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';
-    ok.onclick=()=>{state.editingIndex=index;recalculate();addDraftRow();};
-    row.append(measure,re,li,angle,ok);root.append(row);
+    ok.onclick=()=>{state.editingIndex=index;recalculate();focusDraft();};
+    row.append(mode,measure,re,li,ok);root.append(row);
   });
   addDraftRow();
 }
+function makeModeSelect(){
+  const select=document.createElement('select');select.className='mode-select';
+  [['standard','Standardbefehlszeile'],['dictation','Diktat'],['coordinates','Koordinateneingabe']].forEach(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;select.append(o);});return select;
+}
+function switchRowMode(row,c,mode){renderCommandRows();const draft=$('commandRows').querySelector('.draft-row');if(draft){draft.dataset.mode=mode;buildDraftMode(draft,mode);} }
 function addDraftRow(){
-  if($('commandRows').queryContent)return;
   const root=$('commandRows');
   const existing=root.querySelector('.draft-row');if(existing)return;
   const row=document.createElement('div');row.className='command-row draft-row';
+  row.dataset.mode='standard';
+  root.prepend(row);
+  buildDraftMode(row,'standard');
+}
+function buildDraftMode(row,mode){
+  row.innerHTML='';
+  const select=makeModeSelect();select.value=mode;select.onchange=()=>{row.dataset.mode=select.value;buildDraftMode(row,select.value);};row.append(select);
+  if(mode==='dictation'){
+    const dict=document.createElement('textarea');dict.className='draft-dictation';dict.placeholder='Diktat';
+    const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';
+    ok.onclick=()=>{const parsed=parseText(dict.value);const add=parsed.filter(c=>c.status==='ok'&&c.typ!=='schließen');state.commands.push(...add);renderCommandRows();recalculate();zoomLatest();focusDraft();};
+    row.append(dict,ok);dict.focus();return;
+  }
+  if(mode==='coordinates'){
+    const x=document.createElement('input');x.type='number';x.inputMode='decimal';x.placeholder='X';x.className='coord';
+    const y=document.createElement('input');y.type='number';y.inputMode='decimal';y.placeholder='Y';y.className='coord';
+    const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';
+    ok.onclick=()=>addCoordinate(Number(x.value),Number(y.value));row.append(x,y,ok);x.focus();return;
+  }
   const measure=document.createElement('input');measure.type='number';measure.inputMode='decimal';measure.step='0.1';measure.placeholder='Maß';measure.className='measure';
   const re=document.createElement('button');re.textContent='RE';re.className='direction';
   const li=document.createElement('button');li.textContent='LI';li.className='direction';
-  const angle=document.createElement('input');angle.type='number';angle.inputMode='numeric';angle.value='90';angle.className='angle';angle.placeholder='°';
   let direction='geradeaus';
   re.onclick=()=>{direction='rechts';re.classList.add('active');li.classList.remove('active');};
   li.onclick=()=>{direction='links';li.classList.add('active');re.classList.remove('active');};
@@ -118,12 +150,23 @@ function addDraftRow(){
     const length=Number(measure.value.replace(',','.'));
     if(!length)return;
     let typ='geradeaus',winkel=0;
-    if(direction==='rechts'){typ='rechts';winkel=Number(angle.value)||90;}
-    if(direction==='links'){typ='links';winkel=-(Number(angle.value)||90);}
+    if(direction==='rechts'){typ='rechts';winkel=90;}
+    if(direction==='links'){typ='links';winkel=-90;}
     state.commands.push({id:makeId(),typ,winkel,laenge_cm:length,text_original:`${length}`,status:'ok'});
-    renderCommandRows();recalculate();zoomLatest();
+    renderCommandRows();recalculate();zoomLatest();focusDraft();
   };
-  row.append(measure,re,li,angle,ok);root.append(row);
+  row.append(measure,re,li,ok);measure.focus();
+}
+function focusDraft(){requestAnimationFrame(()=>{const m=$('commandRows')?.querySelector('.draft-row .measure');m?.focus();});}
+function addCoordinate(relX,relY){
+  if(!Number.isFinite(relX)||!Number.isFinite(relY))return;
+  const g=buildGeometry(state.commands);let heading=0;
+  for(const c of state.commands){if(c.status==='ok'){if(c.typ==='rechts')heading+=Math.abs(c.winkel||90);else if(c.typ==='links')heading+=Math.abs(c.winkel||90);else if(c.typ==='geradeaus')heading+=c.winkel||0;}}
+  const target=Math.atan2(relY,relX)*180/Math.PI;
+  let turn=((target-heading+540)%360)-180;
+  const length=Math.hypot(relX,relY);
+  state.commands.push({id:makeId(),typ:'geradeaus',winkel:turn,laenge_cm:length,text_original:`X ${relX}, Y ${relY}`,status:'ok'});
+  renderCommandRows();recalculate();zoomLatest();focusDraft();
 }
 
 function recalculate(){
@@ -187,7 +230,8 @@ async function saveDrawing(closeAfter=false){
   state.drawing.commands=state.commands;state.drawing.updated=Date.now();
   await storage.saveProject(state.drawing);if(closeAfter)closeDrawing();
 }
-$('newFolder').onclick=newFolder;$('newDrawing').onclick=newDrawing;
+$('newFolder').onclick=newFolder;
+$('drawingTitle').onclick=renameDrawing;
 $('backButton').onclick=()=>saveDrawing(true);
 $('saveClose').onclick=()=>saveDrawing(true);
 $('fitButton').onclick=fitView;
