@@ -111,7 +111,7 @@ function renderCommandRows(){
     const mode=makeModeSelect();mode.value=c.mode||(c.typ==='schließen'?'close':'standard');
     mode.onchange=()=>{c.mode=mode.value;c.saveMode=mode.value;recalculate();};
     if(c.typ==='schließen'){const deviation=document.createElement('span');deviation.className='deviation';const g=buildGeometry(state.commands);deviation.textContent=`Abweichung: ${formatLength(g.gap??0)} cm`;row.append(mode,deviation);root.append(row);return;}
-    if(c.mode==='coordinates'||c.mode==='xy'){const x=document.createElement('input');x.type='number';x.inputMode='decimal';x.value=c.relX??'';x.placeholder='X';x.className='coord';const y=document.createElement('input');y.type='number';y.inputMode='decimal';y.value=c.relY??'';y.placeholder='Y';y.className='coord';const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';ok.onclick=()=>{c.relX=Number(x.value);c.relY=Number(y.value);recalculate();scrollToCanvasAndFocus();};row.append(mode,x,y,ok);root.append(row);return;}
+    if(c.mode==='coordinates'||c.mode==='xy'){const x=document.createElement('input');x.type='number';x.inputMode='decimal';x.value=c.relX??'';x.placeholder='X';x.className='coord';const y=document.createElement('input');y.type='number';y.inputMode='decimal';y.value=c.relY??'';y.placeholder='Y';y.className='coord';const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';ok.onclick=()=>updateCoordinateCommand(c,index,Number(x.value),Number(y.value));row.append(mode,x,y,ok);root.append(row);return;}
     if(c.mode==='dictation'){const dict=document.createElement('textarea');dict.className='draft-dictation';dict.value=c.dictation||c.text_original||'';const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';ok.onclick=()=>{c.dictation=dict.value;const parsed=parseText(dict.value);if(parsed[0])Object.assign(c,parsed[0],{mode:'dictation',dictation:dict.value});recalculate();scrollToCanvasAndFocus();};row.append(mode,dict,ok);root.append(row);return;}
     const measure=document.createElement('input');measure.type='number';measure.inputMode='decimal';measure.step='0.1';measure.value=formatLength(c.laenge_cm).replace(',','.');measure.className='measure';
     measure.addEventListener('change',()=>{c.laenge_cm=Number(measure.value.replace(',','.'));recalculate();});
@@ -191,13 +191,27 @@ function scrollToCanvasAndFocus(){
 }
 function addCoordinate(relX,relY){
   if(!Number.isFinite(relX)||!Number.isFinite(relY))return;
-  const g=buildGeometry(state.commands);let heading=0;
-  for(const c of state.commands){if(c.status==='ok'){if(c.typ==='rechts')heading+=Math.abs(c.winkel||90);else if(c.typ==='links')heading+=Math.abs(c.winkel||90);else if(c.typ==='geradeaus')heading+=c.winkel||0;}}
+  let heading=0;
+  for(const c of state.commands){if(c.status==='ok'){if(c.typ==='rechts')heading+=Math.abs(c.winkel||90);else if(c.typ==='links')heading-=Math.abs(c.winkel||90);else if(c.typ==='geradeaus')heading+=c.winkel||0;}}
   const target=Math.atan2(relY,relX)*180/Math.PI;
   let turn=((target-heading+540)%360)-180;
   const length=Math.hypot(relX,relY);
   state.commands.push({id:makeId(),typ:'geradeaus',winkel:turn,laenge_cm:length,text_original:`X ${relX}, Y ${relY}`,status:'ok',mode:'coordinates',relX,relY});
   renderCommandRows();recalculate();zoomLatest();focusDraft();
+}
+function updateCoordinateCommand(c,index,relX,relY){
+  if(!Number.isFinite(relX)||!Number.isFinite(relY))return;
+  let heading=0;
+  for(const previous of state.commands.slice(0,index)){
+    if(previous.status==='ok'){
+      if(previous.typ==='rechts'||previous.typ==='links'||previous.typ==='drehen')heading+=previous.winkel||0;
+      else if(previous.typ==='geradeaus')heading+=previous.winkel||0;
+    }
+  }
+  const target=Math.atan2(relY,relX)*180/Math.PI;
+  c.mode='coordinates';c.relX=relX;c.relY=relY;c.typ='geradeaus';
+  c.winkel=((target-heading+540)%360)-180;c.laenge_cm=Math.hypot(relX,relY);
+  recalculate();scrollToCanvasAndFocus();
 }
 
 function recalculate(){
