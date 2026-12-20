@@ -19,7 +19,7 @@ const state={
 };
 
 function uid(){return crypto.randomUUID?.()||`${Date.now()}-${Math.random()}`;}
-function formatLength(n){if(n==null||Number.isNaN(n))return '';return Number(n.toFixed(1)).toLocaleString('de-DE');}
+function formatLength(n){if(n==null||Number.isNaN(n))return '';return Number(n.toFixed(2)).toLocaleString('de-DE',{minimumFractionDigits:0,maximumFractionDigits:2});}
 function textDialog(title,value='',accept){
   $('textDialogTitle').textContent=title;$('textDialogInput').value=value;$('textDialog').dataset.accept='1';
   $('textDialog').showModal();
@@ -42,16 +42,16 @@ function renderLibrary(){
   for(const folder of folders){
     const card=document.createElement('article');card.className='folder-card';
     const head=document.createElement('div');head.className='folder-head';
-    const title=document.createElement('button');title.className='folder-title';title.textContent=`▾ ${folder.name}`;
-    title.onclick=()=>{card.classList.toggle('collapsed');};
-    const rename=document.createElement('button');rename.className='rename';rename.textContent='Umbenennen';rename.onclick=()=>textDialog('Projekt umbenennen',folder.name,async name=>{folder.name=name;await storage.saveProject(folder);refreshProjects();});
+    const collapse=document.createElement('button');collapse.className='folder-collapse';collapse.textContent='▾';collapse.setAttribute('aria-label','Projektordner zuklappen');collapse.onclick=()=>card.classList.toggle('collapsed');
+    const title=document.createElement('button');title.className='folder-title';title.textContent=folder.name;
+    title.onclick=()=>textDialog('Projekt umbenennen',folder.name,async name=>{folder.name=name;await storage.saveProject(folder);refreshProjects();});
     const addDrawing=document.createElement('button');addDrawing.className='new-drawing';addDrawing.textContent='Neue Zeichnung';addDrawing.onclick=e=>{e.stopPropagation();newDrawing(folder.id);};
-    const deleteFolder=document.createElement('button');deleteFolder.className='delete-item';deleteFolder.textContent='Löschen';deleteFolder.onclick=e=>{e.stopPropagation();confirmDelete(`Projekt „${folder.name}“ wirklich löschen?`,async()=>{await storage.deleteProject(folder.id);for(const d of drawings.filter(d=>d.folderId===folder.id))await storage.deleteProject(d.id);refreshProjects();});};
-    head.append(title,rename,addDrawing,deleteFolder);card.append(head);
+    const deleteFolder=document.createElement('button');deleteFolder.className='delete-item';deleteFolder.textContent='×';deleteFolder.setAttribute('aria-label','Projekt löschen');deleteFolder.onclick=e=>{e.stopPropagation();confirmDelete(`Projekt „${folder.name}“ wirklich löschen?`,async()=>{await storage.deleteProject(folder.id);for(const d of drawings.filter(d=>d.folderId===folder.id))await storage.deleteProject(d.id);refreshProjects();});};
+    head.append(collapse,title,addDrawing,deleteFolder);card.append(head);
     for(const drawing of drawings.filter(d=>d.folderId===folder.id)){
       const row=document.createElement('div');row.className='drawing-row';
       const b=document.createElement('button');b.className='drawing-link';b.textContent=drawName(drawing);b.onclick=()=>openDrawing(drawing);
-      const del=document.createElement('button');del.className='delete-drawing';del.textContent='Löschen';del.onclick=e=>{e.stopPropagation();confirmDelete(`Zeichnung „${drawName(drawing)}“ wirklich löschen?`,async()=>{await storage.deleteProject(drawing.id);refreshProjects();});};
+      const del=document.createElement('button');del.className='delete-drawing';del.textContent='×';del.setAttribute('aria-label','Zeichnung löschen');del.onclick=e=>{e.stopPropagation();confirmDelete(`Zeichnung „${drawName(drawing)}“ wirklich löschen?`,async()=>{await storage.deleteProject(drawing.id);refreshProjects();});};
       row.append(b,del);card.append(row);
     }
     root.append(card);
@@ -60,7 +60,7 @@ function renderLibrary(){
   if(rootDrawings.length){
     const card=document.createElement('article');card.className='folder-card';
     card.innerHTML='<div class="folder-head"><strong>Ohne Projekt</strong></div>';
-    for(const drawing of rootDrawings){const row=document.createElement('div');row.className='drawing-row';const b=document.createElement('button');b.className='drawing-link';b.textContent=drawName(drawing);b.onclick=()=>openDrawing(drawing);const del=document.createElement('button');del.className='delete-drawing';del.textContent='Löschen';del.onclick=()=>confirmDelete(`Zeichnung „${drawName(drawing)}“ wirklich löschen?`,async()=>{await storage.deleteProject(drawing.id);refreshProjects();});row.append(b,del);card.append(row);}
+    for(const drawing of rootDrawings){const row=document.createElement('div');row.className='drawing-row';const b=document.createElement('button');b.className='drawing-link';b.textContent=drawName(drawing);b.onclick=()=>openDrawing(drawing);const del=document.createElement('button');del.className='delete-drawing';del.textContent='×';del.setAttribute('aria-label','Zeichnung löschen');del.onclick=()=>confirmDelete(`Zeichnung „${drawName(drawing)}“ wirklich löschen?`,async()=>{await storage.deleteProject(drawing.id);refreshProjects();});row.append(b,del);card.append(row);}
     root.append(card);
   }
   if(!folders.length&&!rootDrawings.length){root.innerHTML='<p class="empty">Noch keine Projekte.</p>';}
@@ -183,7 +183,7 @@ function focusDraft(){scrollToCanvasAndFocus();}
 function scrollToCanvasAndFocus(){
   requestAnimationFrame(()=>{
     const draft=$('commandRows')?.querySelector('.draft-row');
-    const target=draft?.querySelector('input,textarea,select');
+    const target=draft?.querySelector('.measure');
     if(target)try{target.focus({preventScroll:true});}catch{target.focus();}
     window.scrollTo({top:0,behavior:'auto'});
     if(state.scrollOffset>0)window.scrollBy({top:state.scrollOffset,behavior:'auto'});
@@ -263,7 +263,7 @@ function draw(){
     ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
     if(state.dimensions){
       const mx=(a.x+b.x)/2,my=(a.y+b.y)/2,len=Math.hypot(b.x-a.x,b.y-a.y);
-      if(len>18){ctx.save();ctx.translate(mx,my);let angle=Math.atan2(b.y-a.y,b.x-a.x);if(angle<-Math.PI/2||angle>Math.PI/2)angle+=Math.PI;ctx.rotate(angle);ctx.fillStyle='#17202a';ctx.font='bold 14px sans-serif';ctx.textAlign='center';ctx.fillText(`${formatLength(s.length)} cm`,0,-7);ctx.restore();}
+      if(len>18){ctx.save();ctx.translate(mx,my);let angle=Math.atan2(b.y-a.y,b.x-a.x);if(angle<-Math.PI/2||angle>Math.PI/2)angle+=Math.PI;ctx.rotate(angle);ctx.fillStyle='#17202a';ctx.font='bold 14px sans-serif';ctx.textAlign='center';      ctx.fillText(`${formatLength(s.length)} cm`,0,-7);ctx.restore();}
     }
   }
   if(state.angles){
@@ -274,7 +274,7 @@ function draw(){
     g.segments.forEach((s,i)=>{
       if(i===0)return;
       const p=tr(s.from);ctx.fillStyle='#b45309';ctx.font='bold 13px sans-serif';ctx.textAlign='left';
-      const a=state.commands[i]?.winkel;if(typeof a==='number'&&Math.abs(a)>0)ctx.fillText(`${Math.abs(a)}°`,p.x+7,p.y-7);
+      const a=state.commands[i]?.winkel;if(typeof a==='number'&&Math.abs(a)>0)ctx.fillText(`${formatLength(Math.abs(a))}°`,p.x+7,p.y-7);
     });
   }
   const start=tr(g.start),cur=tr(g.current);
