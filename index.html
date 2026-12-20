@@ -30,6 +30,7 @@
       <label class="setting"><span>Raster</span><input id="gridSetting" type="checkbox" role="switch"></label>
       <label class="setting"><span>Bemassung</span><input id="dimensionsSetting" type="checkbox" role="switch"></label>
       <label class="setting"><span>Winkelanzeige</span><input id="anglesSetting" type="checkbox" role="switch"></label>
+      <label class="setting"><span>Pixel nach OK nach unten</span><input id="scrollOffsetSetting" type="number" inputmode="numeric" min="0" value="0"></label>
       <label class="setting"><span>Sprachausgabe</span><input id="speechSetting" type="checkbox" role="switch"></label>
     </main>
   </section>
@@ -47,7 +48,6 @@
 
     <section class="drawing-tools">
       <div id="commandRows" class="command-rows"></div>
-      <button id="saveClose" class="save-close">Speichern und schließen</button>
       <section class="export-area">
         <h2>Export</h2>
         <div class="export-buttons">
@@ -73,9 +73,11 @@
       <label class="setting"><span>Raster</span><input id="drawingGridSetting" type="checkbox" role="switch"></label>
       <label class="setting"><span>Bemassung</span><input id="drawingDimensionsSetting" type="checkbox" role="switch"></label>
       <label class="setting"><span>Winkelanzeige</span><input id="drawingAnglesSetting" type="checkbox" role="switch"></label>
+      <label class="setting"><span>Pixel nach OK nach unten</span><input id="drawingScrollOffsetSetting" type="number" inputmode="numeric" min="0" value="0"></label>
       <div class="dialog-actions"><button value="default">Schließen</button></div>
     </form>
   </dialog>
+  <dialog id="confirmDialog"><form method="dialog"><h2 id="confirmText">Wirklich löschen?</h2><div class="dialog-actions"><button value="cancel">Abbrechen</button><button id="confirmDelete" value="default">Löschen</button></div></form></dialog>
   <div id="updateBanner" hidden>Neue Version verfügbar <button id="reloadButton">Neu laden</button></div>
   <script type="module" src="./app.js"></script>
 </body>

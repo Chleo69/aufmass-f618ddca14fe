@@ -14,7 +14,8 @@ const state={
   editingIndex:null,
   draftDirection:'geradeaus',
   dimensions:true,
-  angles:true
+  angles:true,
+  scrollOffset:0
 };
 
 function uid(){return crypto.randomUUID?.()||`${Date.now()}-${Math.random()}`;}
@@ -23,6 +24,11 @@ function textDialog(title,value='',accept){
   $('textDialogTitle').textContent=title;$('textDialogInput').value=value;$('textDialog').dataset.accept='1';
   $('textDialog').showModal();
   $('textDialogOk').onclick=e=>{e.preventDefault();const val=$('textDialogInput').value.trim();if(val){$('textDialog').close();accept(val);}};
+}
+function confirmDelete(text,action){
+  $('confirmText').textContent=text||'Wirklich löschen?';
+  $('confirmDialog').showModal();
+  $('confirmDelete').onclick=e=>{e.preventDefault();$('confirmDialog').close();action();};
 }
 
 async function refreshProjects(){
@@ -40,9 +46,13 @@ function renderLibrary(){
     title.onclick=()=>{card.classList.toggle('collapsed');};
     const rename=document.createElement('button');rename.className='rename';rename.textContent='Umbenennen';rename.onclick=()=>textDialog('Projekt umbenennen',folder.name,async name=>{folder.name=name;await storage.saveProject(folder);refreshProjects();});
     const addDrawing=document.createElement('button');addDrawing.className='new-drawing';addDrawing.textContent='Neue Zeichnung';addDrawing.onclick=e=>{e.stopPropagation();newDrawing(folder.id);};
-    head.append(title,rename,addDrawing);card.append(head);
+    const deleteFolder=document.createElement('button');deleteFolder.className='delete-item';deleteFolder.textContent='Löschen';deleteFolder.onclick=e=>{e.stopPropagation();confirmDelete(`Projekt „${folder.name}“ wirklich löschen?`,async()=>{await storage.deleteProject(folder.id);for(const d of drawings.filter(d=>d.folderId===folder.id))await storage.deleteProject(d.id);refreshProjects();});};
+    head.append(title,rename,addDrawing,deleteFolder);card.append(head);
     for(const drawing of drawings.filter(d=>d.folderId===folder.id)){
-      const b=document.createElement('button');b.className='drawing-link';b.textContent=drawName(drawing);b.onclick=()=>openDrawing(drawing);card.append(b);
+      const row=document.createElement('div');row.className='drawing-row';
+      const b=document.createElement('button');b.className='drawing-link';b.textContent=drawName(drawing);b.onclick=()=>openDrawing(drawing);
+      const del=document.createElement('button');del.className='delete-drawing';del.textContent='Löschen';del.onclick=e=>{e.stopPropagation();confirmDelete(`Zeichnung „${drawName(drawing)}“ wirklich löschen?`,async()=>{await storage.deleteProject(drawing.id);refreshProjects();});};
+      row.append(b,del);card.append(row);
     }
     root.append(card);
   }
@@ -50,7 +60,7 @@ function renderLibrary(){
   if(rootDrawings.length){
     const card=document.createElement('article');card.className='folder-card';
     card.innerHTML='<div class="folder-head"><strong>Ohne Projekt</strong></div>';
-    for(const drawing of rootDrawings){const b=document.createElement('button');b.className='drawing-link';b.textContent=drawName(drawing);b.onclick=()=>openDrawing(drawing);card.append(b);}
+    for(const drawing of rootDrawings){const row=document.createElement('div');row.className='drawing-row';const b=document.createElement('button');b.className='drawing-link';b.textContent=drawName(drawing);b.onclick=()=>openDrawing(drawing);const del=document.createElement('button');del.className='delete-drawing';del.textContent='Löschen';del.onclick=()=>confirmDelete(`Zeichnung „${drawName(drawing)}“ wirklich löschen?`,async()=>{await storage.deleteProject(drawing.id);refreshProjects();});row.append(b,del);card.append(row);}
     root.append(card);
   }
   if(!folders.length&&!rootDrawings.length){root.innerHTML='<p class="empty">Noch keine Projekte.</p>';}
@@ -94,13 +104,15 @@ function commandLabel(c){
 }
 function renderCommandRows(){
   const root=$('commandRows');root.innerHTML='';
-  const commands=[...state.commands].filter(c=>c.typ!=='schließen').reverse();
+  const commands=[...state.commands].reverse();
   commands.forEach(c=>{
     const index=state.commands.indexOf(c);
     const row=document.createElement('div');row.className='command-row';
-    const mode=makeModeSelect();
-    mode.value='standard';
-    mode.onchange=()=>switchRowMode(row,c,mode.value);
+    const mode=makeModeSelect();mode.value=c.mode||(c.typ==='schließen'?'close':'standard');
+    mode.onchange=()=>{c.mode=mode.value;c.saveMode=mode.value;recalculate();};
+    if(c.typ==='schließen'){const deviation=document.createElement('span');deviation.className='deviation';const g=buildGeometry(state.commands);deviation.textContent=`Abweichung: ${formatLength(g.gap??0)} cm`;row.append(mode,deviation);root.append(row);return;}
+    if(c.mode==='coordinates'||c.mode==='xy'){const x=document.createElement('input');x.type='number';x.inputMode='decimal';x.value=c.relX??'';x.placeholder='X';x.className='coord';const y=document.createElement('input');y.type='number';y.inputMode='decimal';y.value=c.relY??'';y.placeholder='Y';y.className='coord';const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';ok.onclick=()=>{c.relX=Number(x.value);c.relY=Number(y.value);recalculate();scrollToCanvasAndFocus();};row.append(mode,x,y,ok);root.append(row);return;}
+    if(c.mode==='dictation'){const dict=document.createElement('textarea');dict.className='draft-dictation';dict.value=c.dictation||c.text_original||'';const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';ok.onclick=()=>{c.dictation=dict.value;const parsed=parseText(dict.value);if(parsed[0])Object.assign(c,parsed[0],{mode:'dictation',dictation:dict.value});recalculate();scrollToCanvasAndFocus();};row.append(mode,dict,ok);root.append(row);return;}
     const measure=document.createElement('input');measure.type='number';measure.inputMode='decimal';measure.step='0.1';measure.value=formatLength(c.laenge_cm).replace(',','.');measure.className='measure';
     measure.addEventListener('change',()=>{c.laenge_cm=Number(measure.value.replace(',','.'));recalculate();});
     const re=document.createElement('button');re.textContent='RE';re.className=c.typ==='rechts'?'direction active':'direction';
@@ -132,7 +144,7 @@ function buildDraftMode(row,mode){
   if(mode==='dictation'){
     const dict=document.createElement('textarea');dict.className='draft-dictation';dict.placeholder='Diktat';
     const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';
-    ok.onclick=()=>{const parsed=parseText(dict.value);const add=parsed.filter(c=>c.status==='ok'&&c.typ!=='schließen');state.commands.push(...add);renderCommandRows();recalculate();zoomLatest();scrollToCanvasAndFocus();};
+    ok.onclick=()=>{const parsed=parseText(dict.value);const add=parsed.filter(c=>c.status==='ok'&&c.typ!=='schließen').map(c=>({...c,mode:'dictation',dictation:dict.value}));state.commands.push(...add);renderCommandRows();recalculate();zoomLatest();scrollToCanvasAndFocus();};
     row.append(dict,ok);dict.focus();return;
   }
   if(mode==='coordinates'){
@@ -146,7 +158,7 @@ function buildDraftMode(row,mode){
     const gap=g.closeRequested?g.gap:Math.hypot(g.start.x-g.current.x,g.start.y-g.current.y);
     const deviation=document.createElement('span');deviation.className='deviation';deviation.textContent=`Abweichung: ${formatLength(gap??0)} cm`;
     const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';
-    ok.onclick=()=>{state.commands.push({id:makeId(),typ:'schließen',winkel:0,laenge_cm:null,text_original:'schließen',status:'ok'});renderCommandRows();recalculate();zoomLatest();scrollToCanvasAndFocus();};
+    ok.onclick=()=>{state.commands.push({id:makeId(),typ:'schließen',winkel:0,laenge_cm:null,text_original:'schließen',status:'ok',mode:'close'});renderCommandRows();recalculate();zoomLatest();scrollToCanvasAndFocus();};
     row.append(deviation,ok);return;
   }
   const measure=document.createElement('input');measure.type='number';measure.inputMode='decimal';measure.step='0.1';measure.placeholder='Maß';measure.className='measure';
@@ -162,7 +174,7 @@ function buildDraftMode(row,mode){
     let typ='geradeaus',winkel=0;
     if(direction==='rechts'){typ='rechts';winkel=90;}
     if(direction==='links'){typ='links';winkel=-90;}
-    state.commands.push({id:makeId(),typ,winkel,laenge_cm:length,text_original:`${length}`,status:'ok'});
+    state.commands.push({id:makeId(),typ,winkel,laenge_cm:length,text_original:`${length}`,status:'ok',mode:'standard'});
     renderCommandRows();recalculate();zoomLatest();scrollToCanvasAndFocus();
   };
   row.append(measure,re,li,ok);measure.focus();
@@ -170,9 +182,11 @@ function buildDraftMode(row,mode){
 function focusDraft(){scrollToCanvasAndFocus();}
 function scrollToCanvasAndFocus(){
   requestAnimationFrame(()=>{
+    const draft=$('commandRows')?.querySelector('.draft-row');
+    const target=draft?.querySelector('input,textarea,select');
+    if(target)try{target.focus({preventScroll:true});}catch{target.focus();}
     window.scrollTo({top:0,behavior:'auto'});
-    const m=$('commandRows')?.querySelector('.draft-row .measure');
-    if(m)try{m.focus({preventScroll:true});}catch{m.focus();}
+    if(state.scrollOffset>0)window.scrollBy({top:state.scrollOffset,behavior:'auto'});
   });
 }
 function addCoordinate(relX,relY){
@@ -182,7 +196,7 @@ function addCoordinate(relX,relY){
   const target=Math.atan2(relY,relX)*180/Math.PI;
   let turn=((target-heading+540)%360)-180;
   const length=Math.hypot(relX,relY);
-  state.commands.push({id:makeId(),typ:'geradeaus',winkel:turn,laenge_cm:length,text_original:`X ${relX}, Y ${relY}`,status:'ok'});
+  state.commands.push({id:makeId(),typ:'geradeaus',winkel:turn,laenge_cm:length,text_original:`X ${relX}, Y ${relY}`,status:'ok',mode:'coordinates',relX,relY});
   renderCommandRows();recalculate();zoomLatest();focusDraft();
 }
 
@@ -288,12 +302,12 @@ async function saveDrawing(closeAfter=false){
 $('newFolder').onclick=newFolder;
 $('drawingTitle').onclick=renameDrawing;
 $('backButton').onclick=()=>saveDrawing(true);
-$('saveClose').onclick=()=>saveDrawing(true);
 $('fitButton').onclick=fitView;
-$('settingsButton').onclick=()=>{$('drawingGridSetting').checked=state.grid;$('drawingDimensionsSetting').checked=state.dimensions;$('drawingAnglesSetting').checked=state.angles;$('settingsDialog').showModal();};
+$('settingsButton').onclick=()=>{$('drawingGridSetting').checked=state.grid;$('drawingDimensionsSetting').checked=state.dimensions;$('drawingAnglesSetting').checked=state.angles;$('drawingScrollOffsetSetting').value=state.scrollOffset;$('settingsDialog').showModal();};
 $('drawingGridSetting').onchange=e=>{state.grid=e.target.checked;draw();};
 $('drawingDimensionsSetting').onchange=e=>{state.dimensions=e.target.checked;localStorage.setItem('aufmass-dimensions',String(state.dimensions));draw();};
 $('drawingAnglesSetting').onchange=e=>{state.angles=e.target.checked;localStorage.setItem('aufmass-angles',String(state.angles));draw();};
+$('drawingScrollOffsetSetting').onchange=e=>{state.scrollOffset=Math.max(0,Number(e.target.value)||0);localStorage.setItem('aufmass-scroll-offset',String(state.scrollOffset));};
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('active',x===b));
   $('libraryMain').hidden=b.dataset.view!=='library';$('settingsMain').hidden=b.dataset.view!=='settings';
@@ -301,6 +315,7 @@ document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
 $('gridSetting').onchange=e=>{state.grid=e.target.checked;localStorage.setItem('aufmass-grid',String(state.grid));};
 $('dimensionsSetting').onchange=e=>{state.dimensions=e.target.checked;localStorage.setItem('aufmass-dimensions',String(state.dimensions));};
 $('anglesSetting').onchange=e=>{state.angles=e.target.checked;localStorage.setItem('aufmass-angles',String(state.angles));};
+$('scrollOffsetSetting').onchange=e=>{state.scrollOffset=Math.max(0,Number(e.target.value)||0);localStorage.setItem('aufmass-scroll-offset',String(state.scrollOffset));};
 $('dxfButton').onclick=()=>download(new Blob([exportDXF(state.commands)],{type:'application/dxf'}),`${state.drawing?.name||'Grundriss'}.dxf`);
 $('jsonButton').onclick=()=>download(new Blob([JSON.stringify({name:state.drawing?.name,commands:state.commands},null,2)],{type:'application/json'}),`${state.drawing?.name||'Grundriss'}.json`);
 $('pngButton').onclick=()=>{$('floorplan').toBlob(b=>download(b,`${state.drawing?.name||'Grundriss'}.png`),'image/png');};
@@ -308,7 +323,8 @@ $('shareButton').onclick=async()=>{const file=new File([exportDXF(state.commands
 state.grid=localStorage.getItem('aufmass-grid')==='true';
 state.dimensions=localStorage.getItem('aufmass-dimensions')!== 'false';
 state.angles=localStorage.getItem('aufmass-angles')!== 'false';
-$('gridSetting').checked=state.grid;$('dimensionsSetting').checked=state.dimensions;$('anglesSetting').checked=state.angles;
+state.scrollOffset=Math.max(0,Number(localStorage.getItem('aufmass-scroll-offset'))||0);
+$('gridSetting').checked=state.grid;$('dimensionsSetting').checked=state.dimensions;$('anglesSetting').checked=state.angles;$('scrollOffsetSetting').value=state.scrollOffset;
 storage.requestPersistentStorage();refreshProjects();
 window.addEventListener('resize',draw);
 if('serviceWorker'in navigator){navigator.serviceWorker.register('./sw.js').then(r=>r.addEventListener('updatefound',()=>{const w=r.installing;w?.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)$('updateBanner').hidden=false;});}));}
