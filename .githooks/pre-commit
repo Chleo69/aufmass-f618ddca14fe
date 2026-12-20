@@ -1,0 +1,10 @@
+#!/bin/sh
+if command -v node >/dev/null 2>&1; then
+  node tools/bump-cache.js
+elif [ -x /opt/homebrew/bin/node ]; then
+  /opt/homebrew/bin/node tools/bump-cache.js
+else
+  echo "Node.js nicht gefunden" >&2
+  exit 1
+fi
+git add sw.js
