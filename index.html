@@ -28,6 +28,8 @@
     <main id="settingsMain" hidden>
       <h1>Einstellungen</h1>
       <label class="setting"><span>Raster</span><input id="gridSetting" type="checkbox" role="switch"></label>
+      <label class="setting"><span>Bemassung</span><input id="dimensionsSetting" type="checkbox" role="switch"></label>
+      <label class="setting"><span>Winkelanzeige</span><input id="anglesSetting" type="checkbox" role="switch"></label>
       <label class="setting"><span>Sprachausgabe</span><input id="speechSetting" type="checkbox" role="switch"></label>
     </main>
   </section>
@@ -44,11 +46,6 @@
     </div>
 
     <section class="drawing-tools">
-      <div class="voice-row">
-        <textarea id="dictation" rows="2" inputmode="text" autocapitalize="off" autocorrect="off" placeholder="Sprachbefehl oder Diktat"></textarea>
-        <button id="applyButton">Übernehmen</button>
-        <button id="micButton" hidden>🎤</button>
-      </div>
       <div id="commandRows" class="command-rows"></div>
       <button id="saveClose" class="save-close">Speichern und schließen</button>
       <section class="export-area">
@@ -74,6 +71,8 @@
     <form method="dialog">
       <h2>Einstellungen</h2>
       <label class="setting"><span>Raster</span><input id="drawingGridSetting" type="checkbox" role="switch"></label>
+      <label class="setting"><span>Bemassung</span><input id="drawingDimensionsSetting" type="checkbox" role="switch"></label>
+      <label class="setting"><span>Winkelanzeige</span><input id="drawingAnglesSetting" type="checkbox" role="switch"></label>
       <div class="dialog-actions"><button value="default">Schließen</button></div>
     </form>
   </dialog>

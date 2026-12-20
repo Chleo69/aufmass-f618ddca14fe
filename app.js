@@ -12,7 +12,9 @@ const state={
   grid:false,
   highlightId:null,
   editingIndex:null,
-  draftDirection:'geradeaus'
+  draftDirection:'geradeaus',
+  dimensions:true,
+  angles:true
 };
 
 function uid(){return crypto.randomUUID?.()||`${Date.now()}-${Math.random()}`;}
@@ -113,7 +115,7 @@ function renderCommandRows(){
 }
 function makeModeSelect(){
   const select=document.createElement('select');select.className='mode-select';
-  [['standard','Standardbefehlszeile'],['dictation','Diktat'],['coordinates','Koordinateneingabe']].forEach(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;select.append(o);});return select;
+  [['standard','RE LI'],['coordinates','X-Y'],['close','Schließen'],['dictation','Diktat']].forEach(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;select.append(o);});return select;
 }
 function switchRowMode(row,c,mode){renderCommandRows();const draft=$('commandRows').querySelector('.draft-row');if(draft){draft.dataset.mode=mode;buildDraftMode(draft,mode);} }
 function addDraftRow(){
@@ -130,7 +132,7 @@ function buildDraftMode(row,mode){
   if(mode==='dictation'){
     const dict=document.createElement('textarea');dict.className='draft-dictation';dict.placeholder='Diktat';
     const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';
-    ok.onclick=()=>{const parsed=parseText(dict.value);const add=parsed.filter(c=>c.status==='ok'&&c.typ!=='schließen');state.commands.push(...add);renderCommandRows();recalculate();zoomLatest();focusDraft();};
+    ok.onclick=()=>{const parsed=parseText(dict.value);const add=parsed.filter(c=>c.status==='ok'&&c.typ!=='schließen');state.commands.push(...add);renderCommandRows();recalculate();zoomLatest();scrollToCanvasAndFocus();};
     row.append(dict,ok);dict.focus();return;
   }
   if(mode==='coordinates'){
@@ -138,6 +140,14 @@ function buildDraftMode(row,mode){
     const y=document.createElement('input');y.type='number';y.inputMode='decimal';y.placeholder='Y';y.className='coord';
     const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';
     ok.onclick=()=>addCoordinate(Number(x.value),Number(y.value));row.append(x,y,ok);x.focus();return;
+  }
+  if(mode==='close'){
+    const g=buildGeometry(state.commands);
+    const gap=g.closeRequested?g.gap:Math.hypot(g.start.x-g.current.x,g.start.y-g.current.y);
+    const deviation=document.createElement('span');deviation.className='deviation';deviation.textContent=`Abweichung: ${formatLength(gap??0)} cm`;
+    const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';
+    ok.onclick=()=>{state.commands.push({id:makeId(),typ:'schließen',winkel:0,laenge_cm:null,text_original:'schließen',status:'ok'});renderCommandRows();recalculate();zoomLatest();scrollToCanvasAndFocus();};
+    row.append(deviation,ok);return;
   }
   const measure=document.createElement('input');measure.type='number';measure.inputMode='decimal';measure.step='0.1';measure.placeholder='Maß';measure.className='measure';
   const re=document.createElement('button');re.textContent='RE';re.className='direction';
@@ -153,11 +163,18 @@ function buildDraftMode(row,mode){
     if(direction==='rechts'){typ='rechts';winkel=90;}
     if(direction==='links'){typ='links';winkel=-90;}
     state.commands.push({id:makeId(),typ,winkel,laenge_cm:length,text_original:`${length}`,status:'ok'});
-    renderCommandRows();recalculate();zoomLatest();focusDraft();
+    renderCommandRows();recalculate();zoomLatest();scrollToCanvasAndFocus();
   };
   row.append(measure,re,li,ok);measure.focus();
 }
-function focusDraft(){requestAnimationFrame(()=>{const m=$('commandRows')?.querySelector('.draft-row .measure');m?.focus();});}
+function focusDraft(){scrollToCanvasAndFocus();}
+function scrollToCanvasAndFocus(){
+  requestAnimationFrame(()=>{
+    window.scrollTo({top:0,behavior:'auto'});
+    const m=$('commandRows')?.querySelector('.draft-row .measure');
+    if(m)try{m.focus({preventScroll:true});}catch{m.focus();}
+  });
+}
 function addCoordinate(relX,relY){
   if(!Number.isFinite(relX)||!Number.isFinite(relY))return;
   const g=buildGeometry(state.commands);let heading=0;
@@ -216,6 +233,21 @@ function draw(){
   for(const s of g.segments){
     const a=tr(s.from),b=tr(s.to);ctx.strokeStyle=s.command?.id===state.highlightId?'#f59e0b':'#087ea4';ctx.lineWidth=4;
     ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+    if(state.dimensions){
+      const mx=(a.x+b.x)/2,my=(a.y+b.y)/2,len=Math.hypot(b.x-a.x,b.y-a.y);
+      if(len>18){ctx.save();ctx.translate(mx,my);let angle=Math.atan2(b.y-a.y,b.x-a.x);if(angle<-Math.PI/2||angle>Math.PI/2)angle+=Math.PI;ctx.rotate(angle);ctx.fillStyle='#17202a';ctx.font='bold 14px sans-serif';ctx.textAlign='center';ctx.fillText(`${formatLength(s.length)} cm`,0,-7);ctx.restore();}
+    }
+  }
+  if(state.angles){
+    let heading=0;
+    for(const c of state.commands.filter(c=>c.status==='ok')){
+      if(c.typ==='rechts'||c.typ==='links'||c.typ==='drehen'){heading+=c.winkel||0;continue;}
+    }
+    g.segments.forEach((s,i)=>{
+      if(i===0)return;
+      const p=tr(s.from);ctx.fillStyle='#b45309';ctx.font='bold 13px sans-serif';ctx.textAlign='left';
+      const a=state.commands[i]?.winkel;if(typeof a==='number'&&Math.abs(a)>0)ctx.fillText(`${Math.abs(a)}°`,p.x+7,p.y-7);
+    });
   }
   const start=tr(g.start),cur=tr(g.current);
   ctx.fillStyle='#dc2626';ctx.beginPath();ctx.arc(start.x,start.y,5,0,Math.PI*2);ctx.fill();
@@ -225,6 +257,29 @@ function draw(){
 function download(blob,name){
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);a.remove();
 }
+const pointers=new Map();
+const floorplan=()=>document.getElementById('floorplan');
+floorplan().addEventListener('pointerdown',e=>{
+  floorplan().setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+});
+floorplan().addEventListener('pointermove',e=>{
+  if(!pointers.has(e.pointerId))return;
+  const old=pointers.get(e.pointerId);
+  const before=[...pointers.values()];
+  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pointers.size===1){
+    state.view.x+=e.clientX-old.x;
+    state.view.y+=e.clientY-old.y;
+  }else if(before.length>=2){
+    const now=[...pointers.values()];
+    const oldDistance=Math.hypot(before[0].x-before[1].x,before[0].y-before[1].y);
+    const newDistance=Math.hypot(now[0].x-now[1].x,now[0].y-now[1].y);
+    if(oldDistance>0&&newDistance>0)state.view.scale*=newDistance/oldDistance;
+  }
+  draw();
+});
+['pointerup','pointercancel'].forEach(type=>floorplan().addEventListener(type,e=>pointers.delete(e.pointerId)));
 async function saveDrawing(closeAfter=false){
   if(!state.drawing)return;
   state.drawing.commands=state.commands;state.drawing.updated=Date.now();
@@ -235,26 +290,25 @@ $('drawingTitle').onclick=renameDrawing;
 $('backButton').onclick=()=>saveDrawing(true);
 $('saveClose').onclick=()=>saveDrawing(true);
 $('fitButton').onclick=fitView;
-$('settingsButton').onclick=()=>{$('drawingGridSetting').checked=state.grid;$('settingsDialog').showModal();};
+$('settingsButton').onclick=()=>{$('drawingGridSetting').checked=state.grid;$('drawingDimensionsSetting').checked=state.dimensions;$('drawingAnglesSetting').checked=state.angles;$('settingsDialog').showModal();};
 $('drawingGridSetting').onchange=e=>{state.grid=e.target.checked;draw();};
+$('drawingDimensionsSetting').onchange=e=>{state.dimensions=e.target.checked;localStorage.setItem('aufmass-dimensions',String(state.dimensions));draw();};
+$('drawingAnglesSetting').onchange=e=>{state.angles=e.target.checked;localStorage.setItem('aufmass-angles',String(state.angles));draw();};
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('active',x===b));
   $('libraryMain').hidden=b.dataset.view!=='library';$('settingsMain').hidden=b.dataset.view!=='settings';
 });
 $('gridSetting').onchange=e=>{state.grid=e.target.checked;localStorage.setItem('aufmass-grid',String(state.grid));};
+$('dimensionsSetting').onchange=e=>{state.dimensions=e.target.checked;localStorage.setItem('aufmass-dimensions',String(state.dimensions));};
+$('anglesSetting').onchange=e=>{state.angles=e.target.checked;localStorage.setItem('aufmass-angles',String(state.angles));};
 $('dxfButton').onclick=()=>download(new Blob([exportDXF(state.commands)],{type:'application/dxf'}),`${state.drawing?.name||'Grundriss'}.dxf`);
 $('jsonButton').onclick=()=>download(new Blob([JSON.stringify({name:state.drawing?.name,commands:state.commands},null,2)],{type:'application/json'}),`${state.drawing?.name||'Grundriss'}.json`);
 $('pngButton').onclick=()=>{$('floorplan').toBlob(b=>download(b,`${state.drawing?.name||'Grundriss'}.png`),'image/png');};
 $('shareButton').onclick=async()=>{const file=new File([exportDXF(state.commands)],`${state.drawing?.name||'Grundriss'}.dxf`,{type:'application/dxf'});if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){try{await navigator.share({files:[file],title:state.drawing?.name});return}catch{}}download(file,file.name);};
-$('applyButton').onclick=()=>{
-  const parsed=parseText($('dictation').value);for(const c of parsed)if(c.status==='ok'&&c.typ!=='schließen')state.commands.push(c);
-  $('dictation').value='';renderCommandRows();recalculate();zoomLatest();
-};
-
-const Recognition=globalThis.SpeechRecognition||globalThis.webkitSpeechRecognition;
-if(Recognition){$('micButton').hidden=false;const r=new Recognition();r.lang='de-DE';r.continuous=true;r.interimResults=true;r.onresult=e=>{$('dictation').value=[...e.results].map(x=>x[0].transcript).join('');if(e.results[e.results.length-1].isFinal)$('applyButton').click();};$('micButton').onclick=()=>r.start();}
-
-state.grid=localStorage.getItem('aufmass-grid')==='true';$('gridSetting').checked=state.grid;
+state.grid=localStorage.getItem('aufmass-grid')==='true';
+state.dimensions=localStorage.getItem('aufmass-dimensions')!== 'false';
+state.angles=localStorage.getItem('aufmass-angles')!== 'false';
+$('gridSetting').checked=state.grid;$('dimensionsSetting').checked=state.dimensions;$('anglesSetting').checked=state.angles;
 storage.requestPersistentStorage();refreshProjects();
 window.addEventListener('resize',draw);
 if('serviceWorker'in navigator){navigator.serviceWorker.register('./sw.js').then(r=>r.addEventListener('updatefound',()=>{const w=r.installing;w?.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)$('updateBanner').hidden=false;});}));}
