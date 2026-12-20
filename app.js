@@ -111,7 +111,7 @@ function renderCommandRows(){
     const mode=makeModeSelect();mode.value=c.mode||(c.typ==='schließen'?'close':'standard');
     mode.onchange=()=>{c.mode=mode.value;c.saveMode=mode.value;recalculate();};
     if(c.typ==='schließen'){const deviation=document.createElement('span');deviation.className='deviation';const g=buildGeometry(state.commands);deviation.textContent=`Abweichung: ${formatLength(g.gap??0)} cm`;row.append(mode,deviation);root.append(row);return;}
-    if(c.mode==='coordinates'||c.mode==='xy'){const x=document.createElement('input');x.type='number';x.inputMode='decimal';x.value=c.relX??'';x.placeholder='X';x.className='coord';const y=document.createElement('input');y.type='number';y.inputMode='decimal';y.value=c.relY??'';y.placeholder='Y';y.className='coord';const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';ok.onclick=()=>updateCoordinateCommand(c,index,Number(x.value),Number(y.value));row.append(mode,x,y,ok);root.append(row);return;}
+    if(c.mode==='coordinates'||c.mode==='xy'){const x=document.createElement('input');x.readOnly=true;x.value=c.relX??'';x.placeholder='X';x.className='coord';const y=document.createElement('input');y.readOnly=true;y.value=c.relY??'';y.placeholder='Y';y.className='coord';const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';ok.onclick=()=>updateCoordinateCommand(c,index,Number(x.value),Number(y.value));row.append(mode,x,y,ok);root.append(row);return;}
     if(c.mode==='angle'){const angle=document.createElement('input');angle.readOnly=true;angle.value=formatLength(Math.abs(c.winkel||0)).replace('.',',');angle.className='measure angle-measure';angle.dataset.commandId=c.id;const re=document.createElement('button');re.textContent='RE';re.className=c.winkel>=0?'direction active':'direction';const li=document.createElement('button');li.textContent='LI';li.className=c.winkel<0?'direction active':'direction';const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';ok.onclick=()=>{c.winkel=(re.classList.contains('active')?1:-1)*Number(angle.value.replace(',','.'));recalculate();scrollToCanvasAndFocus();};re.onclick=()=>{re.classList.add('active');li.classList.remove('active');};li.onclick=()=>{li.classList.add('active');re.classList.remove('active');};row.append(mode,angle,re,li,ok);root.append(row);return;}
     if(c.mode==='dictation'){const dict=document.createElement('textarea');dict.className='draft-dictation';dict.value=c.dictation||c.text_original||'';const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';ok.onclick=()=>{c.dictation=dict.value;const parsed=parseText(dict.value);if(parsed[0])Object.assign(c,parsed[0],{mode:'dictation',dictation:dict.value});recalculate();scrollToCanvasAndFocus();};row.append(mode,dict,ok);root.append(row);return;}
     const measure=document.createElement('input');measure.readOnly=true;measure.value=formatLength(c.laenge_cm).replace('.',',');measure.className='measure';
@@ -149,7 +149,7 @@ function placeNumpad(){
 }
 function buildDraftMode(row,mode){
   row.innerHTML='';
-  const select=makeModeSelect();select.value=mode;select.onchange=()=>{row.dataset.mode=select.value;buildDraftMode(row,select.value);};row.append(select);
+  const select=makeModeSelect();select.value=mode;select.onchange=()=>{row.dataset.mode=select.value;buildDraftMode(row,select.value);placeNumpad();};row.append(select);
   if(mode==='dictation'){
     const dict=document.createElement('textarea');dict.className='draft-dictation';dict.placeholder='Diktat';
     const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';
@@ -157,10 +157,11 @@ function buildDraftMode(row,mode){
     row.append(dict,ok);dict.focus();return;
   }
   if(mode==='coordinates'){
-    const x=document.createElement('input');x.type='number';x.inputMode='decimal';x.placeholder='X';x.className='coord';
-    const y=document.createElement('input');y.type='number';y.inputMode='decimal';y.placeholder='Y';y.className='coord';
+    const x=document.createElement('input');x.readOnly=true;x.placeholder='X';x.className='coord';
+    const y=document.createElement('input');y.readOnly=true;y.placeholder='Y';y.className='coord';
     const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';
-    ok.onclick=()=>addCoordinate(Number(x.value),Number(y.value));row.append(x,y,ok);x.focus();return;
+    ok.onclick=()=>addCoordinate(Number(x.value.replace(',','.')),Number(y.value.replace(',','.')));
+    row.append(x,y,ok);placeNumpad();x.focus();return;
   }
   if(mode==='angle'){
     const angle=document.createElement('input');angle.readOnly=true;angle.inputMode='decimal';angle.placeholder='Winkel';angle.className='measure angle-measure';
@@ -197,7 +198,7 @@ function buildDraftMode(row,mode){
     state.commands.push({id:makeId(),typ,winkel,laenge_cm:length,text_original:`${length}`,status:'ok',mode:'standard'});
     renderCommandRows();recalculate();zoomLatest();scrollToCanvasAndFocus();
   };
-  row.append(measure,re,li,ok);measure.addEventListener('focus',()=>positionDraftAboveKeyboard(measure));measure.focus();
+  row.append(measure,re,li,ok);placeNumpad();measure.addEventListener('focus',()=>positionDraftAboveKeyboard(measure));measure.focus();
 }
 function parseDirectionDictation(text){
   const matches=[...String(text).toLowerCase().replace(/,/g,'.').matchAll(/(rechts|links)\s*(-?\d+(?:\.\d+)?)/g)];
@@ -393,9 +394,10 @@ $('numpad').addEventListener('pointerdown',e=>{
   if(!key)return;
   e.preventDefault();
   const active=document.activeElement;
-  const target=(active?.classList?.contains('measure') && active.closest('#commandRows'))
+  const draft=$('commandRows')?.querySelector('.draft-row');
+  const target=(active?.closest('#commandRows') && (active.classList.contains('measure') || active.classList.contains('coord') || active.classList.contains('angle-measure')))
     ?active
-    :($('commandRows')?.querySelector('.draft-row .measure')||$('commandRows')?.querySelector('.draft-row .angle-measure'));
+    :(draft?.querySelector('.measure')||draft?.querySelector('.coord')||draft?.querySelector('.angle-measure'));
   if(!target)return;
   try{target.focus({preventScroll:true});}catch{target.focus();}
   if(key==='back')target.value=target.value.slice(0,-1);
