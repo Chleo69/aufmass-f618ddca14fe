@@ -26,12 +26,15 @@
 
   <section id="drawingView" class="view" hidden>
     <header class="drawing-header">
-      <button id="backButton" aria-label="Zur Projektliste">‹</button>
+      <button id="backButton" aria-label="Zur Projektliste" class="hidden">‹</button>
       <button id="drawingTitle" class="drawing-title">Zeichnung</button>
       <button id="undoLineButton" aria-label="Letzte Befehlszeile löschen">↶</button>
       <button id="hamburgerButton" aria-label="Menü">☰</button>
       <button id="dictationButton" aria-label="Diktat">🎤</button>
     </header>
+    <div id="measureDictationRow" class="measure-dictation-row">
+      <input id="dictationMeasureText" class="dictation-overlay" inputmode="text" autocapitalize="off" autocomplete="off" placeholder="Maß diktieren">
+    </div>
     <section id="drawingMenuPage" class="drawing-menu-page" hidden>
       <header class="menu-page-head"><button id="closeMenuPage" aria-label="Zurück zur Zeichnung">‹</button><h1>Menü</h1><span></span></header>
       <section class="menu-section">
@@ -70,9 +73,8 @@
 
     <section class="drawing-tools">
       <div id="newCommandControl" class="new-command-control">
-        <div class="straight-row"><button id="directionStraight" class="direction">Geradeaus</button><button id="dictationMeasureButton" class="dictation-measure-button" aria-label="Maß diktieren">🎤</button></div>
+        <div class="straight-row"><button id="undoLineButtonSmall" class="direction">Zurück</button><button id="directionStraight" class="direction">Geradeaus</button><button id="dictationMeasureButton" class="dictation-measure-button" aria-label="Maß diktieren">🎤</button></div>
         <div class="measure-row"><button id="directionLeft" class="direction">LI</button><input id="newMeasure" class="measure" readonly placeholder="Maß"><button id="directionRight" class="direction">RE</button></div>
-        <input id="dictationMeasureText" class="dictation-overlay" inputmode="decimal" autocapitalize="off" autocomplete="off" placeholder="Diktat für Maß" hidden>
       </div>
       <div id="numpad" class="numpad" aria-label="Ziffernblock">
         <button data-key="1">1</button><button data-key="2">2</button><button data-key="3">3</button>

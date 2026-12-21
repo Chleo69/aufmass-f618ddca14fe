@@ -282,11 +282,18 @@ function draw(){
       const a=state.commands[i]?.winkel;if(typeof a==='number'&&Math.abs(a)>0){ctx.fillText(`${formatLength(Math.abs(a))}°`,p.x+7,p.y-7);state.angleAreas.push({x:p.x,y:p.y,w:55,h:24,command:state.commands[i]});}
     });
   }
+  for(const s of g.segments){
+    for(const p of [s.from,s.to]){
+      const q=tr(p);ctx.fillStyle='#fff';ctx.strokeStyle='#087ea4';ctx.lineWidth=2;ctx.beginPath();ctx.arc(q.x,q.y,7,0,Math.PI*2);ctx.fill();ctx.stroke();
+    }
+  }
   const start=tr(g.start),cur=tr(g.current);
   ctx.fillStyle='#dc2626';ctx.beginPath();ctx.arc(start.x,start.y,5,0,Math.PI*2);ctx.fill();
   ctx.fillStyle='#087ea4';ctx.beginPath();ctx.arc(cur.x,cur.y,7,0,Math.PI*2);ctx.fill();
   ctx.strokeStyle='#ff3b30';ctx.lineWidth=1;
   ctx.beginPath();ctx.moveTo(cur.x-14,cur.y);ctx.lineTo(cur.x+14,cur.y);ctx.moveTo(cur.x,cur.y-14);ctx.lineTo(cur.x,cur.y+14);ctx.stroke();
+  state.vertexAreas=[];
+  for(const s of g.segments)for(const p of [s.from,s.to]){const q=tr(p);state.vertexAreas.push({x:q.x,y:q.y,p});}
 }
 
 function download(blob,name){
@@ -328,6 +335,11 @@ floorplan().addEventListener('pointerup',e=>{
   const rect=floorplan().getBoundingClientRect();
   const x=e.clientX-rect.left,y=e.clientY-rect.top;
   if(pointers.size===1){
+    const vertex=state.vertexAreas?.find(v=>Math.hypot(x-v.x,y-v.y)<=14);
+    if(vertex){
+      state.selectedVertex=vertex.p;
+      state.pendingStart=vertex.p;
+    }
     const hit=state.hitAreas.find(h=>x>=h.x&&x<=h.x+h.w&&y>=h.y&&y<=h.y+h.h);
     if(hit?.command){
       textDialog('Maß korrigieren',formatLength(hit.command.laenge_cm),value=>{
@@ -360,6 +372,12 @@ $('undoLineButton').onclick=()=>{
   if(!state.commands.length)return;
   state.commands.pop();recalculate();zoomLatest();
 };
+$('undoLineButtonSmall').onclick=()=>{$('undoLineButton').click();};
+$('dictationMeasureButton').onclick=()=>{$('dictationMeasureText').focus();};
+$('dictationMeasureText').addEventListener('input',e=>{
+  const number=e.target.value.match(/-?\d+(?:[,.]\d+)?/)?.[0];
+  if(number)$('newMeasure').value=number.replace('.',',');
+});
 $('directionLeft').onclick=()=>{state.pendingDirection='links';$('directionLeft').classList.add('active');$('directionRight').classList.remove('active');};
 $('directionRight').onclick=()=>{state.pendingDirection='rechts';$('directionRight').classList.add('active');$('directionLeft').classList.remove('active');};
 $('directionStraight').onclick=()=>{state.pendingDirection='geradeaus';document.querySelectorAll('#directionLeft,#directionRight,#directionStraight').forEach(b=>b.classList.remove('active'));$('directionStraight').classList.add('active');commitPendingDirection();};
