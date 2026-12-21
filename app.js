@@ -372,6 +372,18 @@ function commitPendingDirection(){
     const command=state.commands.find(c=>c.id===state.editingId);
     if(command){command.laenge_cm=length;state.editingId=null;$('newMeasure').value='';recalculate();zoomLatest();return;}
   }
+  $('dictationMeasureButton').onclick=()=>{
+    const field=$('dictationMeasureText');
+    field.hidden=false;
+    field.focus();
+  };
+  $('dictationMeasureText').addEventListener('input',e=>{
+    const number=e.target.value.match(/-?\d+(?:[,.]\d+)?/)?.[0];
+    if(number)$('newMeasure').value=number.replace('.',',');
+  });
+  $('dictationMeasureText').addEventListener('blur',()=>{
+    if(!$('dictationMeasureText').value.trim())$('dictationMeasureText').hidden=true;
+  });
   const typ=state.pendingDirection==='links'?'links':state.pendingDirection==='rechts'?'rechts':'geradeaus';
   let winkel=typ==='links'?-90:typ==='rechts'?90:0;
   if(typ==='geradeaus'&&state.commands.length===0)winkel=-90;

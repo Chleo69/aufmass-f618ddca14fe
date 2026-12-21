@@ -70,10 +70,9 @@
 
     <section class="drawing-tools">
       <div id="newCommandControl" class="new-command-control">
-        <button id="directionStraight" class="direction">Geradeaus</button>
-        <button id="directionLeft" class="direction">LI</button>
-        <input id="newMeasure" class="measure" inputmode="decimal" placeholder="Maß">
-        <button id="directionRight" class="direction">RE</button>
+        <div class="straight-row"><button id="directionStraight" class="direction">Geradeaus</button><button id="dictationMeasureButton" class="dictation-measure-button" aria-label="Maß diktieren">🎤</button></div>
+        <div class="measure-row"><button id="directionLeft" class="direction">LI</button><input id="newMeasure" class="measure" readonly placeholder="Maß"><button id="directionRight" class="direction">RE</button></div>
+        <input id="dictationMeasureText" class="dictation-overlay" inputmode="decimal" autocapitalize="off" autocomplete="off" placeholder="Diktat für Maß" hidden>
       </div>
       <div id="numpad" class="numpad" aria-label="Ziffernblock">
         <button data-key="1">1</button><button data-key="2">2</button><button data-key="3">3</button>
