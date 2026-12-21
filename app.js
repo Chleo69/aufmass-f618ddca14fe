@@ -19,9 +19,11 @@ const state={
   draftMode:'standard',
   editingId:null,
   hitAreas:[],
+  angleAreas:[],
   lineZoomFactor:1,
   layers:[{name:'Standard',color:'#087ea4'}],
-  activeLayer:'Standard'
+  activeLayer:'Standard',
+  pendingDirection:'geradeaus'
 };
 
 function uid(){return crypto.randomUUID?.()||`${Date.now()}-${Math.random()}`;}
@@ -112,38 +114,7 @@ function commandLabel(c){
   return `${formatLength(c.laenge_cm)} cm`;
 }
 function renderCommandRows(){
-  const root=$('commandRows');root.innerHTML='';
-  if(state.editingId){
-    const command=state.commands.find(c=>c.id===state.editingId);
-    if(command){
-      const row=document.createElement('div');row.className='command-row edit-command-row';
-      if(command.mode==='coordinates'||command.mode==='xy'){
-        const x=document.createElement('input');x.readOnly=true;x.className='coord';x.value=command.relX??'';x.placeholder='X';
-        const y=document.createElement('input');y.readOnly=true;y.className='coord';y.value=command.relY??'';y.placeholder='Y';
-        const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';
-        ok.onclick=()=>updateCoordinateCommand(command,state.commands.indexOf(command),Number(x.value.replace(',','.')),Number(y.value.replace(',','.')));
-        row.append(x,y,ok);root.append(row);placeNumpad();return;
-      }
-      if(command.mode==='angle'){
-        const length=document.createElement('input');length.readOnly=true;length.className='measure';length.value=formatLength(command.laenge_cm).replace('.',',');
-        const angle=document.createElement('input');angle.readOnly=true;angle.className='angle-measure';angle.value=formatLength(Math.abs(command.winkel||0)).replace('.',',');
-        const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';
-        ok.onclick=()=>{command.laenge_cm=Number(length.value.replace(',','.'))||0;command.winkel=Number(angle.value.replace(',','.'))||0;state.editingId=null;recalculate();zoomLatest();renderCommandRows();};
-        row.append(length,angle,ok);root.append(row);placeNumpad();return;
-      }
-      if(command.mode==='close'){const g=buildGeometry(state.commands);const gap=Math.hypot(g.start.x-g.current.x,g.start.y-g.current.y);row.textContent=`X ${formatLength(g.current.x)} Y ${formatLength(g.current.y)} · Abweichung ${formatLength(gap)} cm`;root.append(row);placeNumpad();return;}
-      const measure=document.createElement('input');measure.readOnly=true;measure.className='measure';measure.value=formatLength(command.laenge_cm).replace('.',',');
-      const re=document.createElement('button');re.textContent='RE';re.className=command.typ==='rechts'?'direction active':'direction';
-      const li=document.createElement('button');li.textContent='LI';li.className=command.typ==='links'?'direction active':'direction';
-      re.onclick=()=>{command.typ='rechts';command.winkel=90;re.classList.add('active');li.classList.remove('active');recalculate();};
-      li.onclick=()=>{command.typ='links';command.winkel=-90;li.classList.add('active');re.classList.remove('active');recalculate();};
-      const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';
-      ok.onclick=()=>{command.laenge_cm=Number(measure.value.replace(',','.'))||0;state.editingId=null;recalculate();zoomLatest();renderCommandRows();};
-      row.append(measure,re,li,ok);root.append(row);placeNumpad();return;
-    }
-  }
-  addDraftRow();
-  placeNumpad();
+  // Befehlszeilen werden absichtlich nicht mehr eingeblendet; Eingabe erfolgt in der Zeichnungsleiste.
 }
 function addDraftRow(){
   const root=$('commandRows');
@@ -291,6 +262,7 @@ function draw(){
   const tr=p=>({x:p.x*state.view.scale+state.view.x,y:p.y*state.view.scale+state.view.y});
   const g=buildGeometry(state.commands);
   state.hitAreas=[];
+  state.angleAreas=[];
   for(const s of g.segments){
     const a=tr(s.from),b=tr(s.to);ctx.strokeStyle=s.command?.id===state.highlightId?'#f59e0b':(s.command?.color||'#087ea4');ctx.lineWidth=4;
     ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
@@ -307,12 +279,14 @@ function draw(){
     g.segments.forEach((s,i)=>{
       if(i===0)return;
       const p=tr(s.from);ctx.fillStyle='#b45309';ctx.font='bold 13px sans-serif';ctx.textAlign='left';
-      const a=state.commands[i]?.winkel;if(typeof a==='number'&&Math.abs(a)>0)ctx.fillText(`${formatLength(Math.abs(a))}°`,p.x+7,p.y-7);
+      const a=state.commands[i]?.winkel;if(typeof a==='number'&&Math.abs(a)>0){ctx.fillText(`${formatLength(Math.abs(a))}°`,p.x+7,p.y-7);state.angleAreas.push({x:p.x,y:p.y,w:55,h:24,command:state.commands[i]});}
     });
   }
   const start=tr(g.start),cur=tr(g.current);
   ctx.fillStyle='#dc2626';ctx.beginPath();ctx.arc(start.x,start.y,5,0,Math.PI*2);ctx.fill();
   ctx.fillStyle='#087ea4';ctx.beginPath();ctx.arc(cur.x,cur.y,7,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle='#ff3b30';ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(cur.x-14,cur.y);ctx.lineTo(cur.x+14,cur.y);ctx.moveTo(cur.x,cur.y-14);ctx.lineTo(cur.x,cur.y+14);ctx.stroke();
 }
 
 function download(blob,name){
@@ -355,7 +329,15 @@ floorplan().addEventListener('pointerup',e=>{
   const x=e.clientX-rect.left,y=e.clientY-rect.top;
   if(pointers.size===1){
     const hit=state.hitAreas.find(h=>x>=h.x&&x<=h.x+h.w&&y>=h.y&&y<=h.y+h.h);
-    if(hit?.command){state.editingId=hit.command.id;const draft=$('commandRows')?.querySelector('.draft-row');const measure=draft?.querySelector('.measure');if(measure){measure.value=formatLength(hit.command.laenge_cm).replace('.',',');measure.focus({preventScroll:true});}}
+    if(hit?.command){state.editingId=hit.command.id;$('newMeasure').value=formatLength(hit.command.laenge_cm).replace('.',',');}
+    const angleHit=state.angleAreas.find(h=>x>=h.x&&x<=h.x+h.w&&y>=h.y-20&&y<=h.y+h.h);
+    if(angleHit?.command){
+      textDialog('Winkel ändern',formatLength(Math.abs(angleHit.command.winkel||0)),value=>{
+        const angle=Number(String(value).replace(',','.'));if(!Number.isFinite(angle))return;
+        angleHit.command.winkel=angleHit.command.winkel<0?-Math.abs(angle):Math.abs(angle);
+        recalculate();zoomLatest();
+      });
+    }
   }
   pointers.delete(e.pointerId);
   if(pointers.size<2){pinchStart=null;pinchGestureAnchor=null;}
@@ -372,6 +354,28 @@ $('backButton').onclick=()=>saveDrawing(true);
 $('undoLineButton').onclick=()=>{
   if(!state.commands.length)return;
   state.commands.pop();recalculate();zoomLatest();
+};
+$('directionLeft').onclick=()=>{state.pendingDirection='links';$('directionLeft').classList.add('active');$('directionRight').classList.remove('active');};
+$('directionRight').onclick=()=>{state.pendingDirection='rechts';$('directionRight').classList.add('active');$('directionLeft').classList.remove('active');};
+$('newCommandOk').onclick=()=>{
+  const length=Number($('newMeasure').value.replace(',','.'));
+  if(!length)return;
+  if(state.editingId){
+    const command=state.commands.find(c=>c.id===state.editingId);
+    if(command){command.laenge_cm=length;state.editingId=null;$('newMeasure').value='';recalculate();zoomLatest();return;}
+  }
+  const typ=state.pendingDirection==='links'?'links':state.pendingDirection==='rechts'?'rechts':'geradeaus';
+  const winkel=typ==='links'?-90:typ==='rechts'?90:0;
+  const active=state.layers.find(l=>l.name===state.activeLayer)||state.layers[0];
+  state.commands.push({id:makeId(),typ,winkel,laenge_cm:length,text_original:String(length),status:'ok',mode:'standard',color:active?.color||'#087ea4',layer:state.activeLayer});
+  $('newMeasure').value='';recalculate();zoomLatest();
+};
+$('dictationButton').onclick=()=>{
+  const Recognition=globalThis.SpeechRecognition||globalThis.webkitSpeechRecognition;
+  if(!Recognition)return;
+  const r=new Recognition();r.lang='de-DE';r.continuous=false;r.interimResults=false;
+  r.onresult=e=>{const text=[...e.results].map(x=>x[0].transcript).join('');const add=parseDirectionDictation(text);if(add.length){const active=state.layers.find(l=>l.name===state.activeLayer)||state.layers[0];add.forEach(c=>{c.color=active?.color||'#087ea4';c.layer=state.activeLayer;});state.commands.push(...add);recalculate();zoomLatest();}};
+  r.start();
 };
 $('hamburgerButton').onclick=()=>{$('drawingMenuPage').hidden=false;$('drawingView').querySelector('.drawing-header').hidden=true;$('drawingView').querySelector('.canvas-wrap').hidden=true;$('drawingView').querySelector('.drawing-tools').hidden=true;};
 $('closeMenuPage').onclick=()=>{$('drawingMenuPage').hidden=true;$('drawingView').querySelector('.drawing-header').hidden=false;$('drawingView').querySelector('.canvas-wrap').hidden=false;$('drawingView').querySelector('.drawing-tools').hidden=false;};
@@ -429,10 +433,9 @@ $('numpad').addEventListener('pointerdown',e=>{
   if(!key)return;
   e.preventDefault();
   const active=document.activeElement;
-  const draft=$('commandRows')?.querySelector('.draft-row');
-  const target=(active?.closest('#commandRows') && (active.classList.contains('measure') || active.classList.contains('coord') || active.classList.contains('angle-measure')))
+  const target=(active?.classList?.contains('measure') || active?.classList?.contains('coord') || active?.classList?.contains('angle-measure'))
     ?active
-    :(draft?.querySelector('.measure')||draft?.querySelector('.coord')||draft?.querySelector('.angle-measure'));
+    :$('newMeasure');
   if(!target)return;
   try{target.focus({preventScroll:true});}catch{target.focus();}
   if(key==='back')target.value=target.value.slice(0,-1);

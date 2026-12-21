@@ -30,6 +30,7 @@
       <button id="drawingTitle" class="drawing-title">Zeichnung</button>
       <button id="undoLineButton" aria-label="Letzte Befehlszeile löschen">↶</button>
       <button id="hamburgerButton" aria-label="Menü">☰</button>
+      <button id="dictationButton" aria-label="Diktat">🎤</button>
     </header>
     <section id="drawingMenuPage" class="drawing-menu-page" hidden>
       <header class="menu-page-head"><button id="closeMenuPage" aria-label="Zurück zur Zeichnung">‹</button><h1>Menü</h1><span></span></header>
@@ -68,14 +69,12 @@
     </div>
 
     <section class="drawing-tools">
-      <div id="commandModeButtons" class="mode-buttons">
-        <button data-mode="standard" class="active">RE LI</button>
-        <button data-mode="coordinates">X-Y</button>
-        <button data-mode="angle">Winkel</button>
-        <button data-mode="close">Schließen</button>
-        <button data-mode="dictation">Diktat</button>
+      <div id="newCommandControl" class="new-command-control">
+        <button id="directionLeft" class="direction">LI</button>
+        <button id="directionRight" class="direction">RE</button>
+        <input id="newMeasure" class="measure" readonly placeholder="Maß">
+        <button id="newCommandOk" class="ok">OK</button>
       </div>
-      <div id="commandRows" class="command-rows"></div>
       <div id="numpad" class="numpad" aria-label="Ziffernblock">
         <button data-key="1">1</button><button data-key="2">2</button><button data-key="3">3</button>
         <button data-key="4">4</button><button data-key="5">5</button><button data-key="6">6</button>
