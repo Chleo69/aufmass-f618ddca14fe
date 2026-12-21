@@ -4,6 +4,7 @@ import {exportDXF} from './dxf.js';
 import * as storage from './storage.js';
 
 const $=id=>document.getElementById(id);
+const numpadElement=document.getElementById('numpad');
 const state={
   projects:[],
   drawing:null,
@@ -14,8 +15,7 @@ const state={
   editingIndex:null,
   draftDirection:'geradeaus',
   dimensions:true,
-  angles:true,
-  keyboardGap:8
+  angles:true
 };
 
 function uid(){return crypto.randomUUID?.()||`${Date.now()}-${Math.random()}`;}
@@ -116,7 +116,6 @@ function renderCommandRows(){
     if(c.mode==='dictation'){const dict=document.createElement('textarea');dict.className='draft-dictation';dict.value=c.dictation||c.text_original||'';const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';ok.onclick=()=>{c.dictation=dict.value;const parsed=parseText(dict.value);if(parsed[0])Object.assign(c,parsed[0],{mode:'dictation',dictation:dict.value});recalculate();scrollToCanvasAndFocus();};row.append(mode,dict,ok);root.append(row);return;}
     const measure=document.createElement('input');measure.readOnly=true;measure.value=formatLength(c.laenge_cm).replace('.',',');measure.className='measure';
     measure.dataset.commandId=c.id;
-    measure.addEventListener('focus',()=>positionDraftAboveKeyboard(measure));
     measure.addEventListener('change',()=>{c.laenge_cm=Number(measure.value.replace(',','.'));recalculate();});
     const re=document.createElement('button');re.textContent='RE';re.className=c.typ==='rechts'?'direction active':'direction';
     const li=document.createElement('button');li.textContent='LI';li.className=c.typ==='links'?'direction active':'direction';
@@ -144,8 +143,8 @@ function addDraftRow(){
   placeNumpad();
 }
 function placeNumpad(){
-  const root=$('commandRows'),draft=root?.querySelector('.draft-row'),numpad=$('numpad');
-  if(root&&draft&&numpad)draft.insertAdjacentElement('afterend',numpad);
+  const root=$('commandRows'),draft=root?.querySelector('.draft-row');
+  if(root&&draft&&numpadElement)draft.insertAdjacentElement('afterend',numpadElement);
 }
 function buildDraftMode(row,mode){
   row.innerHTML='';
@@ -172,7 +171,7 @@ function buildDraftMode(row,mode){
     li.onclick=()=>{direction='links';li.classList.add('active');re.classList.remove('active');};
     const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';
     ok.onclick=()=>{const deg=Number(angle.value.replace(',','.'));if(!deg)return;state.commands.push({id:makeId(),typ:direction==='rechts'?'drehen':'drehen',winkel:direction==='rechts'?deg:-deg,laenge_cm:null,text_original:`${deg} Winkel ${direction}`,status:'ok',mode:'angle'});renderCommandRows();recalculate();zoomLatest();scrollToCanvasAndFocus();};
-    re.classList.add('active');row.append(angle,re,li,ok);angle.addEventListener('focus',()=>positionDraftAboveKeyboard(angle));angle.focus();return;
+    re.classList.add('active');row.append(angle,re,li,ok);angle.focus();return;
   }
   if(mode==='close'){
     const g=buildGeometry(state.commands);
@@ -198,38 +197,14 @@ function buildDraftMode(row,mode){
     state.commands.push({id:makeId(),typ,winkel,laenge_cm:length,text_original:`${length}`,status:'ok',mode:'standard'});
     renderCommandRows();recalculate();zoomLatest();scrollToCanvasAndFocus();
   };
-  row.append(measure,re,li,ok);placeNumpad();measure.addEventListener('focus',()=>positionDraftAboveKeyboard(measure));measure.focus();
+  row.append(measure,re,li,ok);placeNumpad();measure.focus();
 }
 function parseDirectionDictation(text){
   const matches=[...String(text).toLowerCase().replace(/,/g,'.').matchAll(/(rechts|links)\s*(-?\d+(?:\.\d+)?)/g)];
   return matches.map((m,i)=>({id:makeId(),typ:m[1]==='rechts'?'rechts':'links',winkel:m[1]==='rechts'?90:-90,laenge_cm:Number(m[2]),text_original:`${m[1]} ${m[2]}`,status:'ok',mode:'standard'}));
 }
-function focusDraft(){scrollToCanvasAndFocus();}
-function scrollToCanvasAndFocus(){
-  requestAnimationFrame(()=>{
-    const draft=$('commandRows')?.querySelector('.draft-row');
-    const target=draft?.querySelector('.measure') || draft?.querySelector('input');
-    if(target){
-      try{target.focus({preventScroll:true});}catch{target.focus();}
-      positionDraftAboveKeyboard(target);
-      setTimeout(()=>positionDraftAboveKeyboard(target),120);
-    }
-  });
-}
-function positionDraftAboveKeyboard(target){
-  requestAnimationFrame(()=>{
-    const row=target.closest('.command-row');
-    if(!row)return;
-    const rect=row.getBoundingClientRect();
-    const vv=window.visualViewport;
-    const viewportTop=vv?.offsetTop||0;
-    const viewportBottom=viewportTop+(vv?.height||window.innerHeight);
-    const keyboardTop=viewportBottom;
-    const desiredBottom=keyboardTop-Math.max(0,state.keyboardGap);
-    const delta=rect.bottom-desiredBottom;
-    if(Math.abs(delta)>1)window.scrollBy({top:delta,behavior:'auto'});
-  });
-}
+function focusDraft(){requestAnimationFrame(()=>{const target=$('commandRows')?.querySelector('.draft-row .measure')||$('commandRows')?.querySelector('.draft-row input');target?.focus?.({preventScroll:true});});}
+function scrollToCanvasAndFocus(){}
 function addCoordinate(relX,relY){
   if(!Number.isFinite(relX)||!Number.isFinite(relY))return;
   let heading=0;
@@ -358,11 +333,10 @@ $('newFolder').onclick=newFolder;
 $('drawingTitle').onclick=renameDrawing;
 $('backButton').onclick=()=>saveDrawing(true);
 $('fitButton').onclick=fitView;
-$('settingsButton').onclick=()=>{$('drawingGridSetting').checked=state.grid;$('drawingDimensionsSetting').checked=state.dimensions;$('drawingAnglesSetting').checked=state.angles;$('drawingScrollOffsetSetting').value=state.keyboardGap;$('settingsDialog').showModal();};
+$('settingsButton').onclick=()=>{$('drawingGridSetting').checked=state.grid;$('drawingDimensionsSetting').checked=state.dimensions;$('drawingAnglesSetting').checked=state.angles;$('settingsDialog').showModal();};
 $('drawingGridSetting').onchange=e=>{state.grid=e.target.checked;draw();};
 $('drawingDimensionsSetting').onchange=e=>{state.dimensions=e.target.checked;localStorage.setItem('aufmass-dimensions',String(state.dimensions));draw();};
 $('drawingAnglesSetting').onchange=e=>{state.angles=e.target.checked;localStorage.setItem('aufmass-angles',String(state.angles));draw();};
-$('drawingScrollOffsetSetting').onchange=e=>{state.keyboardGap=Math.max(0,Number(e.target.value)||0);localStorage.setItem('aufmass-keyboard-gap',String(state.keyboardGap));};
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('active',x===b));
   $('libraryMain').hidden=b.dataset.view!=='library';$('settingsMain').hidden=b.dataset.view!=='settings';
@@ -370,7 +344,6 @@ document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
 $('gridSetting').onchange=e=>{state.grid=e.target.checked;localStorage.setItem('aufmass-grid',String(state.grid));};
 $('dimensionsSetting').onchange=e=>{state.dimensions=e.target.checked;localStorage.setItem('aufmass-dimensions',String(state.dimensions));};
 $('anglesSetting').onchange=e=>{state.angles=e.target.checked;localStorage.setItem('aufmass-angles',String(state.angles));};
-$('scrollOffsetSetting').onchange=e=>{state.keyboardGap=Math.max(0,Number(e.target.value)||0);localStorage.setItem('aufmass-keyboard-gap',String(state.keyboardGap));};
 $('dxfButton').onclick=()=>download(new Blob([exportDXF(state.commands)],{type:'application/dxf'}),`${state.drawing?.name||'Grundriss'}.dxf`);
 $('jsonButton').onclick=()=>download(new Blob([JSON.stringify({name:state.drawing?.name,commands:state.commands},null,2)],{type:'application/json'}),`${state.drawing?.name||'Grundriss'}.json`);
 $('pngButton').onclick=()=>{$('floorplan').toBlob(b=>download(b,`${state.drawing?.name||'Grundriss'}.png`),'image/png');};
@@ -378,14 +351,9 @@ $('shareButton').onclick=async()=>{const file=new File([exportDXF(state.commands
 state.grid=localStorage.getItem('aufmass-grid')==='true';
 state.dimensions=localStorage.getItem('aufmass-dimensions')!== 'false';
 state.angles=localStorage.getItem('aufmass-angles')!== 'false';
-state.keyboardGap=Math.max(0,Number(localStorage.getItem('aufmass-keyboard-gap')??localStorage.getItem('aufmass-scroll-offset'))||8);
-$('gridSetting').checked=state.grid;$('dimensionsSetting').checked=state.dimensions;$('anglesSetting').checked=state.angles;$('scrollOffsetSetting').value=state.keyboardGap;
+$('gridSetting').checked=state.grid;$('dimensionsSetting').checked=state.dimensions;$('anglesSetting').checked=state.angles;
 storage.requestPersistentStorage();refreshProjects();
 window.addEventListener('resize',draw);
-window.visualViewport?.addEventListener('resize',()=>{
-  const focused=document.activeElement;
-  if(focused?.classList.contains('measure'))positionDraftAboveKeyboard(focused);
-});
 if('serviceWorker'in navigator){navigator.serviceWorker.register('./sw.js').then(r=>r.addEventListener('updatefound',()=>{const w=r.installing;w?.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)$('updateBanner').hidden=false;});}));}
 $('reloadButton').onclick=()=>navigator.serviceWorker.getRegistration().then(r=>r?.waiting?.postMessage('SKIP_WAITING'));
 
