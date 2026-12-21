@@ -28,9 +28,13 @@
     <header class="drawing-header">
       <button id="backButton" aria-label="Zur Projektliste">‹</button>
       <button id="drawingTitle" class="drawing-title">Zeichnung</button>
-      <button id="settingsButton" aria-label="Einstellungen">⚙</button>
-      <button id="headerExportButton" aria-label="Export">Export</button>
-      <button id="headerLayerButton" aria-label="Layer">Layer</button>
+      <button id="undoLineButton" aria-label="Letzte Befehlszeile löschen">↶</button>
+      <button id="hamburgerButton" aria-label="Menü">☰</button>
+      <div id="headerMenu" class="header-menu" hidden>
+        <button id="settingsMenuButton">Einstellungen</button>
+        <button id="headerExportButton">Export</button>
+        <button id="headerLayerButton">Layer</button>
+      </div>
     </header>
     <div class="canvas-wrap">
       <canvas id="floorplan" aria-label="Grundriss-Zeichenfläche"></canvas>
@@ -41,9 +45,10 @@
       <div id="layerControls" class="layer-controls" hidden>
         <div class="layer-admin">
           <select id="layerColor" aria-label="Layerfarbe">
-            <option value="#0000ff">Blau</option>
+            <option value="#087ea4">Systemblau</option>
             <option value="#ff0000">Rot</option>
             <option value="#00aa00">Grün</option>
+            <option value="#0000ff">Blau</option>
             <option value="#000000">Schwarz</option>
           </select>
           <input id="layerName" value="Standard" aria-label="Layername">

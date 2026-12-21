@@ -20,7 +20,7 @@ const state={
   editingId:null,
   hitAreas:[],
   lineZoomFactor:1,
-  layers:[{name:'Standard',color:'#0000ff'}],
+  layers:[{name:'Standard',color:'#087ea4'}],
   activeLayer:'Standard'
 };
 
@@ -86,6 +86,9 @@ async function newDrawing(folderId){
 }
 function openDrawing(drawing){
   state.drawing=drawing;state.commands=(drawing.commands||[]).map(c=>({...c}));
+  state.layers=drawing.layers||[{name:'Standard',color:'#087ea4'}];
+  state.activeLayer=drawing.activeLayer||state.layers[0]?.name||'Standard';
+  renderActiveLayers();
   $('libraryView').hidden=true;$('drawingView').hidden=false;
   $('drawingTitle').textContent=drawing.name||'Zeichnung';
   renderCommandRows();render();requestAnimationFrame(fitView);
@@ -143,12 +146,12 @@ function placeNumpad(){
 function buildDraftMode(row,mode){
   row.innerHTML='';
   if(mode==='dictation'){
-    const mic=document.createElement('button');mic.textContent='🎤 Mikrofon';mic.className='dictation-mic';
-    const transcript=document.createElement('div');transcript.className='dictation-transcript';
+    const mic=document.createElement('button');mic.textContent='🎤';mic.className='dictation-mic';mic.setAttribute('aria-label','Sprechen');
+    const transcript=document.createElement('textarea');transcript.className='draft-dictation';transcript.placeholder='Gesprochenes erscheint hier';
     const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';
-    ok.onclick=()=>{const add=parseDirectionDictation(transcript.textContent);if(!add.length)return;state.commands.push(...add);renderCommandRows();recalculate();zoomLatest();};
+    ok.onclick=()=>{const add=parseDirectionDictation(transcript.value);if(!add.length)return;state.commands.push(...add);renderCommandRows();recalculate();zoomLatest();};
     const Recognition=globalThis.SpeechRecognition||globalThis.webkitSpeechRecognition;
-    if(Recognition){const r=new Recognition();r.lang='de-DE';r.continuous=false;r.interimResults=true;r.onresult=e=>{transcript.textContent=[...e.results].map(x=>x[0].transcript).join('');};mic.onclick=()=>r.start();}else mic.disabled=true;
+    if(Recognition){const r=new Recognition();r.lang='de-DE';r.continuous=true;r.interimResults=true;r.onresult=e=>{transcript.value=[...e.results].map(x=>x[0].transcript).join('');};mic.onclick=()=>r.start();}else mic.disabled=true;
     row.append(mic,transcript,ok);placeNumpad();return;
   }
   if(mode==='coordinates'){
@@ -346,14 +349,21 @@ floorplan().addEventListener('pointerup',e=>{
 floorplan().addEventListener('pointercancel',e=>pointers.delete(e.pointerId));
 async function saveDrawing(closeAfter=false){
   if(!state.drawing)return;
-  state.drawing.commands=state.commands;state.drawing.updated=Date.now();
+  state.drawing.commands=state.commands;state.drawing.layers=state.layers;state.drawing.activeLayer=state.activeLayer;state.drawing.updated=Date.now();
   await storage.saveProject(state.drawing);if(closeAfter)closeDrawing();
 }
 $('newFolder').onclick=newFolder;
 $('drawingTitle').onclick=renameDrawing;
 $('backButton').onclick=()=>saveDrawing(true);
+$('undoLineButton').onclick=()=>{
+  if(!state.commands.length)return;
+  state.commands.pop();recalculate();zoomLatest();
+};
+$('hamburgerButton').onclick=()=>{$('headerMenu').hidden=!$('headerMenu').hidden;};
+$('settingsMenuButton').onclick=()=>{$('headerMenu').hidden=true;$('drawingGridSetting').checked=state.grid;$('drawingDimensionsSetting').checked=state.dimensions;$('drawingAnglesSetting').checked=state.angles;$('lineZoomFactorSetting').value=state.lineZoomFactor;$('settingsDialog').showModal();};
+$('headerExportButton').onclick=()=>{$('headerMenu').hidden=true;$('exportArea').hidden=!$('exportArea').hidden;};
+$('headerLayerButton').onclick=()=>{$('headerMenu').hidden=true;$('layerControls').hidden=!$('layerControls').hidden;};
 $('fitButton').onclick=fitView;
-$('settingsButton').onclick=()=>{$('drawingGridSetting').checked=state.grid;$('drawingDimensionsSetting').checked=state.dimensions;$('drawingAnglesSetting').checked=state.angles;$('settingsDialog').showModal();};
 $('drawingGridSetting').onchange=e=>{state.grid=e.target.checked;draw();};
 $('drawingDimensionsSetting').onchange=e=>{state.dimensions=e.target.checked;localStorage.setItem('aufmass-dimensions',String(state.dimensions));draw();};
 $('drawingAnglesSetting').onchange=e=>{state.angles=e.target.checked;localStorage.setItem('aufmass-angles',String(state.angles));draw();};
@@ -372,24 +382,23 @@ $('commandModeButtons')?.addEventListener('click',e=>{
   if(draft)buildDraftMode(draft,state.draftMode);
   placeNumpad();
 });
-$('headerExportButton').onclick=()=>{$('exportArea').hidden=!$('exportArea').hidden;};
-$('headerLayerButton').onclick=()=>{$('layerControls').hidden=!$('layerControls').hidden;};
 $('addLayer').onclick=()=>{
   const name=$('layerName').value.trim();
   if(!name)return;
   const color=$('layerColor').value;
   const existing=state.layers.find(l=>l.name===name);
   if(existing){existing.color=color;}else{state.layers.push({name,color});}
-  state.activeLayer=name;renderActiveLayers();localStorage.setItem('aufmass-layers',JSON.stringify(state.layers));localStorage.setItem('aufmass-active-layer',name);
+  state.activeLayer=name;renderActiveLayers();  if(state.drawing)state.drawing.layers=state.layers;
+  saveDrawing(false);
 };
-$('activeLayer').onchange=e=>{state.activeLayer=e.target.value;localStorage.setItem('aufmass-active-layer',state.activeLayer);};
+$('activeLayer').onchange=e=>{state.activeLayer=e.target.value;if(state.drawing){state.drawing.activeLayer=state.activeLayer;saveDrawing(false);}};
 function renderActiveLayers(){
   const select=$('activeLayer');select.innerHTML='';
   state.layers.forEach(l=>{const o=document.createElement('option');o.value=l.name;o.textContent=`${l.name} – ${{'#ff0000':'Rot','#00aa00':'Grün','#0000ff':'Blau','#000000':'Schwarz'}[l.color]||l.color}`;select.append(o);});
   select.value=state.activeLayer;
 }
-try{state.layers=JSON.parse(localStorage.getItem('aufmass-layers'))||state.layers;}catch{}
-state.activeLayer=localStorage.getItem('aufmass-active-layer')||state.activeLayer;renderActiveLayers();
+try{state.layers=state.drawing?.layers||[{name:'Standard',color:'#087ea4'}];}catch{}
+state.activeLayer=state.drawing?.activeLayer||state.layers[0]?.name||'Standard';renderActiveLayers();
 $('dxfButton').onclick=()=>download(new Blob([exportDXF(state.commands)],{type:'application/dxf'}),`${state.drawing?.name||'Grundriss'}.dxf`);
 $('jsonButton').onclick=()=>download(new Blob([JSON.stringify({name:state.drawing?.name,commands:state.commands},null,2)],{type:'application/json'}),`${state.drawing?.name||'Grundriss'}.json`);
 $('pngButton').onclick=()=>{$('floorplan').toBlob(b=>download(b,`${state.drawing?.name||'Grundriss'}.png`),'image/png');};
