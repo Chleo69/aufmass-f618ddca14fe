@@ -30,6 +30,7 @@
       <button id="drawingTitle" class="drawing-title">Zeichnung</button>
       <button id="settingsButton" aria-label="Einstellungen">⚙</button>
       <button id="headerExportButton" aria-label="Export">Export</button>
+      <button id="headerLayerButton" aria-label="Layer">Layer</button>
     </header>
     <div class="canvas-wrap">
       <canvas id="floorplan" aria-label="Grundriss-Zeichenfläche"></canvas>
@@ -37,6 +38,21 @@
     </div>
 
     <section class="drawing-tools">
+      <div id="layerControls" class="layer-controls" hidden>
+        <div class="layer-admin">
+          <select id="layerColor" aria-label="Layerfarbe">
+            <option value="#0000ff">Blau</option>
+            <option value="#ff0000">Rot</option>
+            <option value="#00aa00">Grün</option>
+            <option value="#000000">Schwarz</option>
+          </select>
+          <input id="layerName" value="Standard" aria-label="Layername">
+          <button id="addLayer">Layer setzen</button>
+        </div>
+      </div>
+      <div id="activeLayerRow" class="active-layer-row">
+        <select id="activeLayer" aria-label="Aktiver Layer"></select>
+      </div>
       <div id="commandModeButtons" class="mode-buttons">
         <button data-mode="standard" class="active">RE LI</button>
         <button data-mode="coordinates">X-Y</button>

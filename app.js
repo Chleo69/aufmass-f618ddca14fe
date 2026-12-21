@@ -19,7 +19,9 @@ const state={
   draftMode:'standard',
   editingId:null,
   hitAreas:[],
-  lineZoomFactor:1
+  lineZoomFactor:1,
+  layers:[{name:'Standard',color:'#0000ff'}],
+  activeLayer:'Standard'
 };
 
 function uid(){return crypto.randomUUID?.()||`${Date.now()}-${Math.random()}`;}
@@ -173,9 +175,9 @@ function buildDraftMode(row,mode){
     row.append(deviation,ok);return;
   }
   const measure=document.createElement('input');measure.readOnly=true;measure.placeholder='Maß';measure.className='measure';
-  const color=document.createElement('select');color.className='line-color';color.title='Linienfarbe';
-  [['#ff0000','Rot'],['#00aa00','Grün'],['#0000ff','Blau'],['#000000','Schwarz']].forEach(([value,name])=>{const o=document.createElement('option');o.value=value;o.textContent=name;color.append(o);});
-  const layer=document.createElement('input');layer.value='Standard';layer.className='layer-name';layer.placeholder='Layer';
+  const layerName=state.activeLayer;
+  const active=state.layers.find(l=>l.name===layerName)||state.layers[0];
+  const color=active?.color||'#0000ff';
   const re=document.createElement('button');re.textContent='RE';re.className='direction';
   const li=document.createElement('button');li.textContent='LI';li.className='direction';
   let direction='geradeaus';
@@ -192,10 +194,10 @@ function buildDraftMode(row,mode){
     let typ='geradeaus',winkel=0;
     if(direction==='rechts'){typ='rechts';winkel=90;}
     if(direction==='links'){typ='links';winkel=-90;}
-    state.commands.push({id:makeId(),typ,winkel,laenge_cm:length,text_original:`${length}`,status:'ok',mode:'standard',color:color.value,layer:layer.value});
+    state.commands.push({id:makeId(),typ,winkel,laenge_cm:length,text_original:`${length}`,status:'ok',mode:'standard',color,layer:layerName});
     renderCommandRows();recalculate();zoomLatest();scrollToCanvasAndFocus();
   };
-  row.append(color,layer,measure,re,li,ok);placeNumpad();measure.focus();
+  row.append(measure,re,li,ok);placeNumpad();measure.focus();
 }
 function parseDirectionDictation(text){
   const matches=[...String(text).toLowerCase().replace(/,/g,'.').matchAll(/(rechts|links)\s*(-?\d+(?:\.\d+)?)/g)];
@@ -302,11 +304,17 @@ function download(blob,name){
 }
 const pointers=new Map();
 let pinchStart=null;
+let pinchGestureAnchor=null;
 const floorplan=()=>document.getElementById('floorplan');
 floorplan().addEventListener('pointerdown',e=>{
   floorplan().setPointerCapture(e.pointerId);
   pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(pointers.size===2){const p=[...pointers.values()];pinchStart={distance:Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y),center:{x:(p[0].x+p[1].x)/2,y:(p[0].y+p[1].y)/2},scale:state.view.scale};}
+  if(pointers.size===2){
+    const p=[...pointers.values()],rect=floorplan().getBoundingClientRect();
+    const center={x:(p[0].x+p[1].x)/2-rect.left,y:(p[0].y+p[1].y)/2-rect.top};
+    pinchStart={distance:Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y),scale:state.view.scale};
+    pinchGestureAnchor={x:(center.x-state.view.x)/state.view.scale,y:(center.y-state.view.y)/state.view.scale};
+  }
 });
 floorplan().addEventListener('pointermove',e=>{
   if(!pointers.has(e.pointerId))return;
@@ -315,16 +323,14 @@ floorplan().addEventListener('pointermove',e=>{
   if(pointers.size===1){
     state.view.x+=e.clientX-old.x;
     state.view.y+=e.clientY-old.y;
-  }else if(pointers.size>=2&&pinchStart){
+  }else if(pointers.size>=2&&pinchStart&&pinchGestureAnchor){
     const p=[...pointers.values()].slice(0,2);
     const rect=floorplan().getBoundingClientRect();
     const center={x:(p[0].x+p[1].x)/2-rect.left,y:(p[0].y+p[1].y)/2-rect.top};
     const distance=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);
-    const worldX=(pinchStart.center.x-rect.left-state.view.x)/state.view.scale;
-    const worldY=(pinchStart.center.y-rect.top-state.view.y)/state.view.scale;
     state.view.scale=pinchStart.scale*(distance/pinchStart.distance);
-    state.view.x=center.x-worldX*state.view.scale;
-    state.view.y=center.y-worldY*state.view.scale;
+    state.view.x=center.x-pinchGestureAnchor.x*state.view.scale;
+    state.view.y=center.y-pinchGestureAnchor.y*state.view.scale;
   }
   draw();
 });
@@ -367,6 +373,23 @@ $('commandModeButtons')?.addEventListener('click',e=>{
   placeNumpad();
 });
 $('headerExportButton').onclick=()=>{$('exportArea').hidden=!$('exportArea').hidden;};
+$('headerLayerButton').onclick=()=>{$('layerControls').hidden=!$('layerControls').hidden;};
+$('addLayer').onclick=()=>{
+  const name=$('layerName').value.trim();
+  if(!name)return;
+  const color=$('layerColor').value;
+  const existing=state.layers.find(l=>l.name===name);
+  if(existing){existing.color=color;}else{state.layers.push({name,color});}
+  state.activeLayer=name;renderActiveLayers();localStorage.setItem('aufmass-layers',JSON.stringify(state.layers));localStorage.setItem('aufmass-active-layer',name);
+};
+$('activeLayer').onchange=e=>{state.activeLayer=e.target.value;localStorage.setItem('aufmass-active-layer',state.activeLayer);};
+function renderActiveLayers(){
+  const select=$('activeLayer');select.innerHTML='';
+  state.layers.forEach(l=>{const o=document.createElement('option');o.value=l.name;o.textContent=`${l.name} – ${{'#ff0000':'Rot','#00aa00':'Grün','#0000ff':'Blau','#000000':'Schwarz'}[l.color]||l.color}`;select.append(o);});
+  select.value=state.activeLayer;
+}
+try{state.layers=JSON.parse(localStorage.getItem('aufmass-layers'))||state.layers;}catch{}
+state.activeLayer=localStorage.getItem('aufmass-active-layer')||state.activeLayer;renderActiveLayers();
 $('dxfButton').onclick=()=>download(new Blob([exportDXF(state.commands)],{type:'application/dxf'}),`${state.drawing?.name||'Grundriss'}.dxf`);
 $('jsonButton').onclick=()=>download(new Blob([JSON.stringify({name:state.drawing?.name,commands:state.commands},null,2)],{type:'application/json'}),`${state.drawing?.name||'Grundriss'}.json`);
 $('pngButton').onclick=()=>{$('floorplan').toBlob(b=>download(b,`${state.drawing?.name||'Grundriss'}.png`),'image/png');};
