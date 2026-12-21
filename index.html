@@ -14,23 +14,13 @@
 </head>
 <body>
   <section id="libraryView" class="view">
-    <nav class="top-tabs">
-      <button class="tab active" data-view="library">Projekte</button>
-      <button class="tab" data-view="settings">Einstellungen</button>
-    </nav>
+    <nav class="top-tabs"><span class="tab active">Projekte</span></nav>
     <main id="libraryMain">
       <h1>Projekte</h1>
       <div id="projectFolders" class="folders"></div>
       <div class="library-actions">
         <button id="newFolder">Neues Projekt</button>
       </div>
-    </main>
-    <main id="settingsMain" hidden>
-      <h1>Einstellungen</h1>
-      <label class="setting"><span>Raster</span><input id="gridSetting" type="checkbox" role="switch"></label>
-      <label class="setting"><span>Bemassung</span><input id="dimensionsSetting" type="checkbox" role="switch"></label>
-      <label class="setting"><span>Winkelanzeige</span><input id="anglesSetting" type="checkbox" role="switch"></label>
-      <label class="setting"><span>Sprachausgabe</span><input id="speechSetting" type="checkbox" role="switch"></label>
     </main>
   </section>
 
@@ -39,6 +29,7 @@
       <button id="backButton" aria-label="Zur Projektliste">‹</button>
       <button id="drawingTitle" class="drawing-title">Zeichnung</button>
       <button id="settingsButton" aria-label="Einstellungen">⚙</button>
+      <button id="headerExportButton" aria-label="Export">Export</button>
     </header>
     <div class="canvas-wrap">
       <canvas id="floorplan" aria-label="Grundriss-Zeichenfläche"></canvas>
@@ -46,6 +37,13 @@
     </div>
 
     <section class="drawing-tools">
+      <div id="commandModeButtons" class="mode-buttons">
+        <button data-mode="standard" class="active">RE LI</button>
+        <button data-mode="coordinates">X-Y</button>
+        <button data-mode="angle">Winkel</button>
+        <button data-mode="close">Schließen</button>
+        <button data-mode="dictation">Diktat</button>
+      </div>
       <div id="commandRows" class="command-rows"></div>
       <div id="numpad" class="numpad" aria-label="Ziffernblock">
         <button data-key="1">1</button><button data-key="2">2</button><button data-key="3">3</button>
@@ -53,7 +51,7 @@
         <button data-key="7">7</button><button data-key="8">8</button><button data-key="9">9</button>
         <button data-key="back">⌫</button><button data-key="0">0</button><button data-key=",">,</button>
       </div>
-      <section class="export-area">
+      <section id="exportArea" class="export-area" hidden>
         <h2>Export</h2>
         <div class="export-buttons">
           <button id="dxfButton">DXF</button>

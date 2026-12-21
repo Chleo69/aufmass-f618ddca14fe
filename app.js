@@ -15,7 +15,10 @@ const state={
   editingIndex:null,
   draftDirection:'geradeaus',
   dimensions:true,
-  angles:true
+  angles:true,
+  draftMode:'standard',
+  editingId:null,
+  hitAreas:[]
 };
 
 function uid(){return crypto.randomUUID?.()||`${Date.now()}-${Math.random()}`;}
@@ -73,7 +76,7 @@ async function newFolder(){
   });
 }
 async function newDrawing(folderId){
-  textDialog('Name der neuen Zeichnung','Zeichnung',async name=>{
+  textDialog('Name der neuen Zeichnung','',async name=>{
     const drawing={id:uid(),type:'drawing',folderId:folderId||null,name,commands:[],updated:Date.now()};
     await storage.saveProject(drawing);openDrawing(drawing);
   });
@@ -104,42 +107,16 @@ function commandLabel(c){
 }
 function renderCommandRows(){
   const root=$('commandRows');root.innerHTML='';
-  const commands=[...state.commands].reverse();
-  commands.forEach(c=>{
-    const index=state.commands.indexOf(c);
-    const row=document.createElement('div');row.className='command-row';
-    const mode=makeModeSelect();mode.value=c.mode||(c.typ==='schließen'?'close':'standard');
-    mode.onchange=()=>{c.mode=mode.value;c.saveMode=mode.value;recalculate();};
-    if(c.typ==='schließen'){const deviation=document.createElement('span');deviation.className='deviation';const g=buildGeometry(state.commands);deviation.textContent=`Abweichung: ${formatLength(g.gap??0)} cm`;row.append(mode,deviation);root.append(row);return;}
-    if(c.mode==='coordinates'||c.mode==='xy'){const x=document.createElement('input');x.readOnly=true;x.value=c.relX??'';x.placeholder='X';x.className='coord';const y=document.createElement('input');y.readOnly=true;y.value=c.relY??'';y.placeholder='Y';y.className='coord';const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';ok.onclick=()=>updateCoordinateCommand(c,index,Number(x.value),Number(y.value));row.append(mode,x,y,ok);root.append(row);return;}
-    if(c.mode==='angle'){const angle=document.createElement('input');angle.readOnly=true;angle.value=formatLength(Math.abs(c.winkel||0)).replace('.',',');angle.className='measure angle-measure';angle.dataset.commandId=c.id;const re=document.createElement('button');re.textContent='RE';re.className=c.winkel>=0?'direction active':'direction';const li=document.createElement('button');li.textContent='LI';li.className=c.winkel<0?'direction active':'direction';const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';ok.onclick=()=>{c.winkel=(re.classList.contains('active')?1:-1)*Number(angle.value.replace(',','.'));recalculate();scrollToCanvasAndFocus();};re.onclick=()=>{re.classList.add('active');li.classList.remove('active');};li.onclick=()=>{li.classList.add('active');re.classList.remove('active');};row.append(mode,angle,re,li,ok);root.append(row);return;}
-    if(c.mode==='dictation'){const dict=document.createElement('textarea');dict.className='draft-dictation';dict.value=c.dictation||c.text_original||'';const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';ok.onclick=()=>{c.dictation=dict.value;const parsed=parseText(dict.value);if(parsed[0])Object.assign(c,parsed[0],{mode:'dictation',dictation:dict.value});recalculate();scrollToCanvasAndFocus();};row.append(mode,dict,ok);root.append(row);return;}
-    const measure=document.createElement('input');measure.readOnly=true;measure.value=formatLength(c.laenge_cm).replace('.',',');measure.className='measure';
-    measure.dataset.commandId=c.id;
-    measure.addEventListener('change',()=>{c.laenge_cm=Number(measure.value.replace(',','.'));recalculate();});
-    const re=document.createElement('button');re.textContent='RE';re.className=c.typ==='rechts'?'direction active':'direction';
-    const li=document.createElement('button');li.textContent='LI';li.className=c.typ==='links'?'direction active':'direction';
-    const setDir=dir=>{re.classList.toggle('active',dir==='rechts');li.classList.toggle('active',dir==='links');c.typ=dir;c.winkel=dir==='rechts'?90:-90;recalculate();};
-    re.onclick=()=>setDir('rechts');li.onclick=()=>setDir('links');
-    const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';
-    ok.onclick=()=>{state.editingIndex=index;recalculate();focusDraft();};
-    row.append(mode,measure,re,li,ok);root.append(row);
-  });
   addDraftRow();
   placeNumpad();
 }
-function makeModeSelect(){
-  const select=document.createElement('select');select.className='mode-select';
-  [['standard','RE LI'],['coordinates','X-Y'],['angle','Winkel'],['close','Schließen'],['dictation','Diktat']].forEach(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;select.append(o);});return select;
-}
-function switchRowMode(row,c,mode){renderCommandRows();const draft=$('commandRows').querySelector('.draft-row');if(draft){draft.dataset.mode=mode;buildDraftMode(draft,mode);} }
 function addDraftRow(){
   const root=$('commandRows');
   const existing=root.querySelector('.draft-row');if(existing)return;
   const row=document.createElement('div');row.className='command-row draft-row';
   row.dataset.mode='standard';
   root.prepend(row);
-  buildDraftMode(row,'standard');
+  buildDraftMode(row,state.draftMode);
   placeNumpad();
 }
 function placeNumpad(){
@@ -148,7 +125,6 @@ function placeNumpad(){
 }
 function buildDraftMode(row,mode){
   row.innerHTML='';
-  const select=makeModeSelect();select.value=mode;select.onchange=()=>{row.dataset.mode=select.value;buildDraftMode(row,select.value);placeNumpad();};row.append(select);
   if(mode==='dictation'){
     const dict=document.createElement('textarea');dict.className='draft-dictation';dict.placeholder='Diktat';
     const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';
@@ -163,25 +139,24 @@ function buildDraftMode(row,mode){
     row.append(x,y,ok);placeNumpad();x.focus();return;
   }
   if(mode==='angle'){
-    const angle=document.createElement('input');angle.readOnly=true;angle.inputMode='decimal';angle.placeholder='Winkel';angle.className='measure angle-measure';
-    const re=document.createElement('button');re.textContent='RE';re.className='direction';
-    const li=document.createElement('button');li.textContent='LI';li.className='direction';
-    let direction='rechts';
-    re.onclick=()=>{direction='rechts';re.classList.add('active');li.classList.remove('active');};
-    li.onclick=()=>{direction='links';li.classList.add('active');re.classList.remove('active');};
+    const measure=document.createElement('input');measure.readOnly=true;measure.placeholder='Maß';measure.className='measure';
+    const angle=document.createElement('input');angle.readOnly=true;angle.placeholder='Winkel';angle.className='angle-measure';
     const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';
-    ok.onclick=()=>{const deg=Number(angle.value.replace(',','.'));if(!deg)return;state.commands.push({id:makeId(),typ:direction==='rechts'?'drehen':'drehen',winkel:direction==='rechts'?deg:-deg,laenge_cm:null,text_original:`${deg} Winkel ${direction}`,status:'ok',mode:'angle'});renderCommandRows();recalculate();zoomLatest();scrollToCanvasAndFocus();};
-    re.classList.add('active');row.append(angle,re,li,ok);angle.focus();return;
+    ok.onclick=()=>{const length=Number(measure.value.replace(',','.'));const deg=Number(angle.value.replace(',','.'));if(!length||!deg)return;state.commands.push({id:makeId(),typ:'geradeaus',winkel:deg,laenge_cm:length,text_original:`${length} Winkel ${deg}`,status:'ok',mode:'angle'});renderCommandRows();recalculate();zoomLatest();};
+    row.append(measure,angle,ok);placeNumpad();measure.focus();return;
   }
   if(mode==='close'){
     const g=buildGeometry(state.commands);
-    const gap=g.closeRequested?g.gap:Math.hypot(g.start.x-g.current.x,g.start.y-g.current.y);
-    const deviation=document.createElement('span');deviation.className='deviation';deviation.textContent=`Abweichung: ${formatLength(gap??0)} cm`;
+    const gap=Math.hypot(g.start.x-g.current.x,g.start.y-g.current.y);
+    const deviation=document.createElement('span');deviation.className='deviation';
+    deviation.textContent=`X ${formatLength(g.current.x)} Y ${formatLength(g.current.y)} · Abweichung ${formatLength(gap)} cm`;
     const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';
     ok.onclick=()=>{state.commands.push({id:makeId(),typ:'schließen',winkel:0,laenge_cm:null,text_original:'schließen',status:'ok',mode:'close'});renderCommandRows();recalculate();zoomLatest();scrollToCanvasAndFocus();};
     row.append(deviation,ok);return;
   }
   const measure=document.createElement('input');measure.readOnly=true;measure.placeholder='Maß';measure.className='measure';
+  const color=document.createElement('input');color.type='color';color.value='#087ea4';color.className='line-color';color.title='Linienfarbe';
+  const layer=document.createElement('input');layer.value='Standard';layer.className='layer-name';layer.placeholder='Layer';
   const re=document.createElement('button');re.textContent='RE';re.className='direction';
   const li=document.createElement('button');li.textContent='LI';li.className='direction';
   let direction='geradeaus';
@@ -191,13 +166,17 @@ function buildDraftMode(row,mode){
   ok.onclick=()=>{
     const length=Number(measure.value.replace(',','.'));
     if(!length)return;
+    if(state.editingId){
+      const command=state.commands.find(c=>c.id===state.editingId);
+      if(command){command.laenge_cm=length;state.editingId=null;renderCommandRows();recalculate();zoomLatest();return;}
+    }
     let typ='geradeaus',winkel=0;
     if(direction==='rechts'){typ='rechts';winkel=90;}
     if(direction==='links'){typ='links';winkel=-90;}
-    state.commands.push({id:makeId(),typ,winkel,laenge_cm:length,text_original:`${length}`,status:'ok',mode:'standard'});
+    state.commands.push({id:makeId(),typ,winkel,laenge_cm:length,text_original:`${length}`,status:'ok',mode:'standard',color:color.value,layer:layer.value});
     renderCommandRows();recalculate();zoomLatest();scrollToCanvasAndFocus();
   };
-  row.append(measure,re,li,ok);placeNumpad();measure.focus();
+  row.append(color,layer,measure,re,li,ok);placeNumpad();measure.focus();
 }
 function parseDirectionDictation(text){
   const matches=[...String(text).toLowerCase().replace(/,/g,'.').matchAll(/(rechts|links)\s*(-?\d+(?:\.\d+)?)/g)];
@@ -255,9 +234,9 @@ function fitView(){
 function zoomLatest(){
   const g=buildGeometry(state.commands),s=g.segments.at(-1);
   if(!s)return fitView();
-  const canvas=$('floorplan'),rect=canvas.getBoundingClientRect(),pad=35;
+  const canvas=$('floorplan'),rect=canvas.getBoundingClientRect(),pad=55;
   const dx=s.to.x-s.from.x,dy=s.to.y-s.from.y,len=Math.hypot(dx,dy);
-  state.view.scale=Math.min(rect.width/(Math.max(len,1)+pad*2),rect.height/(Math.max(len,1)+pad*2))*1.2;
+  state.view.scale=Math.min(rect.width/(Math.max(len,1)+pad*2),rect.height/(Math.max(len,1)+pad*2))*0.85;
   const mx=(s.from.x+s.to.x)/2,my=(s.from.y+s.to.y)/2;
   state.view.x=rect.width/2-mx*state.view.scale;state.view.y=rect.height/2-my*state.view.scale;
   draw();
@@ -274,12 +253,13 @@ function draw(){
   }
   const tr=p=>({x:p.x*state.view.scale+state.view.x,y:p.y*state.view.scale+state.view.y});
   const g=buildGeometry(state.commands);
+  state.hitAreas=[];
   for(const s of g.segments){
-    const a=tr(s.from),b=tr(s.to);ctx.strokeStyle=s.command?.id===state.highlightId?'#f59e0b':'#087ea4';ctx.lineWidth=4;
+    const a=tr(s.from),b=tr(s.to);ctx.strokeStyle=s.command?.id===state.highlightId?'#f59e0b':(s.command?.color||'#087ea4');ctx.lineWidth=4;
     ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
     if(state.dimensions){
       const mx=(a.x+b.x)/2,my=(a.y+b.y)/2,len=Math.hypot(b.x-a.x,b.y-a.y);
-      if(len>18){ctx.save();ctx.translate(mx,my);let angle=Math.atan2(b.y-a.y,b.x-a.x);if(angle<-Math.PI/2||angle>Math.PI/2)angle+=Math.PI;ctx.rotate(angle);ctx.fillStyle='#17202a';ctx.font='bold 14px sans-serif';ctx.textAlign='center';      ctx.fillText(`${formatLength(s.length)} cm`,0,-7);ctx.restore();}
+      if(len>18){ctx.save();ctx.translate(mx,my);let angle=Math.atan2(b.y-a.y,b.x-a.x);if(angle<-Math.PI/2||angle>Math.PI/2)angle+=Math.PI;ctx.rotate(angle);ctx.fillStyle='#17202a';ctx.font='bold 14px sans-serif';ctx.textAlign='center';ctx.fillText(`${formatLength(s.length)} cm`,0,-7);ctx.restore();state.hitAreas.push({x:mx-35,y:my-18,w:70,h:24,command:s.command});}
     }
   }
   if(state.angles){
@@ -323,7 +303,16 @@ floorplan().addEventListener('pointermove',e=>{
   }
   draw();
 });
-['pointerup','pointercancel'].forEach(type=>floorplan().addEventListener(type,e=>pointers.delete(e.pointerId)));
+floorplan().addEventListener('pointerup',e=>{
+  const rect=floorplan().getBoundingClientRect();
+  const x=e.clientX-rect.left,y=e.clientY-rect.top;
+  if(pointers.size===1){
+    const hit=state.hitAreas.find(h=>x>=h.x&&x<=h.x+h.w&&y>=h.y&&y<=h.y+h.h);
+    if(hit?.command){state.editingId=hit.command.id;const draft=$('commandRows')?.querySelector('.draft-row');const measure=draft?.querySelector('.measure');if(measure){measure.value=formatLength(hit.command.laenge_cm).replace('.',',');measure.focus({preventScroll:true});}}
+  }
+  pointers.delete(e.pointerId);
+});
+floorplan().addEventListener('pointercancel',e=>pointers.delete(e.pointerId));
 async function saveDrawing(closeAfter=false){
   if(!state.drawing)return;
   state.drawing.commands=state.commands;state.drawing.updated=Date.now();
@@ -341,9 +330,16 @@ document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('active',x===b));
   $('libraryMain').hidden=b.dataset.view!=='library';$('settingsMain').hidden=b.dataset.view!=='settings';
 });
-$('gridSetting').onchange=e=>{state.grid=e.target.checked;localStorage.setItem('aufmass-grid',String(state.grid));};
-$('dimensionsSetting').onchange=e=>{state.dimensions=e.target.checked;localStorage.setItem('aufmass-dimensions',String(state.dimensions));};
-$('anglesSetting').onchange=e=>{state.angles=e.target.checked;localStorage.setItem('aufmass-angles',String(state.angles));};
+$('commandModeButtons')?.addEventListener('click',e=>{
+  const button=e.target.closest('[data-mode]');
+  if(!button)return;
+  state.draftMode=button.dataset.mode;
+  document.querySelectorAll('#commandModeButtons [data-mode]').forEach(b=>b.classList.toggle('active',b===button));
+  const draft=$('commandRows')?.querySelector('.draft-row');
+  if(draft)buildDraftMode(draft,state.draftMode);
+  placeNumpad();
+});
+$('headerExportButton').onclick=()=>{$('exportArea').hidden=!$('exportArea').hidden;};
 $('dxfButton').onclick=()=>download(new Blob([exportDXF(state.commands)],{type:'application/dxf'}),`${state.drawing?.name||'Grundriss'}.dxf`);
 $('jsonButton').onclick=()=>download(new Blob([JSON.stringify({name:state.drawing?.name,commands:state.commands},null,2)],{type:'application/json'}),`${state.drawing?.name||'Grundriss'}.json`);
 $('pngButton').onclick=()=>{$('floorplan').toBlob(b=>download(b,`${state.drawing?.name||'Grundriss'}.png`),'image/png');};
@@ -351,7 +347,6 @@ $('shareButton').onclick=async()=>{const file=new File([exportDXF(state.commands
 state.grid=localStorage.getItem('aufmass-grid')==='true';
 state.dimensions=localStorage.getItem('aufmass-dimensions')!== 'false';
 state.angles=localStorage.getItem('aufmass-angles')!== 'false';
-$('gridSetting').checked=state.grid;$('dimensionsSetting').checked=state.dimensions;$('anglesSetting').checked=state.angles;
 storage.requestPersistentStorage();refreshProjects();
 window.addEventListener('resize',draw);
 if('serviceWorker'in navigator){navigator.serviceWorker.register('./sw.js').then(r=>r.addEventListener('updatefound',()=>{const w=r.installing;w?.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)$('updateBanner').hidden=false;});}));}
@@ -377,5 +372,9 @@ $('numpad').addEventListener('pointerdown',e=>{
     if(target.classList.contains('angle-measure'))command.winkel=(command.winkel>=0?1:-1)*value;
     else command.laenge_cm=value;
     draw();saveDrawing(false);
+  }
+  if(state.editingId){
+    const command=state.commands.find(c=>c.id===state.editingId);
+    if(command){command.laenge_cm=Number(target.value.replace(',','.'))||0;recalculate();zoomLatest();}
   }
 });
