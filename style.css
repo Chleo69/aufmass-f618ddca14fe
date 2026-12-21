@@ -32,3 +32,4 @@ dialog{border:0;border-radius:12px;width:min(420px,calc(100% - 24px));padding:18
 @media(prefers-color-scheme:dark){:root{--bg:#111820;--panel:#1d2733;--text:#edf4fa}.drawing-link{background:#263849}.canvas-wrap{background:#f9fafb}.command-row input{background:#fff}}
 .new-command-control{display:grid;grid-template-columns:64px 64px 1fr 64px;gap:6px;margin:8px 0}.new-command-control .measure{min-height:44px}.new-command-control .direction,.new-command-control .ok{width:64px}.drawing-header #dictationButton{font-size:20px}
 .drawing-header{grid-template-columns:64px 1fr 44px 44px 44px}
+.new-command-control{grid-template-columns:1.2fr 64px 64px 1fr}.drawing-menu-page .menu-section{width:auto}.layer-admin{grid-template-columns:minmax(120px,1fr) minmax(120px,1fr) minmax(70px,.7fr)}.menu-section .setting{width:100%}

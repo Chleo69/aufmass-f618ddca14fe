@@ -27,7 +27,7 @@ const state={
 };
 
 function uid(){return crypto.randomUUID?.()||`${Date.now()}-${Math.random()}`;}
-function formatLength(n){if(n==null||Number.isNaN(n))return '';return Number(n.toFixed(2)).toLocaleString('de-DE',{minimumFractionDigits:0,maximumFractionDigits:2});}
+function formatLength(n){if(n==null||Number.isNaN(n))return '';return Number(n.toFixed(2)).toFixed(2).replace(/\.?0+$/,'').replace('.',',');}
 function textDialog(title,value='',accept){
   $('textDialogTitle').textContent=title;$('textDialogInput').value=value;$('textDialog').dataset.accept='1';
   $('textDialog').showModal();
@@ -329,7 +329,12 @@ floorplan().addEventListener('pointerup',e=>{
   const x=e.clientX-rect.left,y=e.clientY-rect.top;
   if(pointers.size===1){
     const hit=state.hitAreas.find(h=>x>=h.x&&x<=h.x+h.w&&y>=h.y&&y<=h.y+h.h);
-    if(hit?.command){state.editingId=hit.command.id;$('newMeasure').value=formatLength(hit.command.laenge_cm).replace('.',',');}
+    if(hit?.command){
+      textDialog('Maß korrigieren',formatLength(hit.command.laenge_cm),value=>{
+        const length=Number(String(value).replace(',','.'));if(!Number.isFinite(length))return;
+        hit.command.laenge_cm=length;recalculate();zoomLatest();
+      });
+    }
     const angleHit=state.angleAreas.find(h=>x>=h.x&&x<=h.x+h.w&&y>=h.y-20&&y<=h.y+h.h);
     if(angleHit?.command){
       textDialog('Winkel ändern',formatLength(Math.abs(angleHit.command.winkel||0)),value=>{
@@ -357,7 +362,10 @@ $('undoLineButton').onclick=()=>{
 };
 $('directionLeft').onclick=()=>{state.pendingDirection='links';$('directionLeft').classList.add('active');$('directionRight').classList.remove('active');};
 $('directionRight').onclick=()=>{state.pendingDirection='rechts';$('directionRight').classList.add('active');$('directionLeft').classList.remove('active');};
-$('newCommandOk').onclick=()=>{
+$('directionStraight').onclick=()=>{state.pendingDirection='geradeaus';document.querySelectorAll('#directionLeft,#directionRight,#directionStraight').forEach(b=>b.classList.remove('active'));$('directionStraight').classList.add('active');commitPendingDirection();};
+$('directionLeft').onclick=()=>{state.pendingDirection='links';document.querySelectorAll('#directionLeft,#directionRight,#directionStraight').forEach(b=>b.classList.remove('active'));$('directionLeft').classList.add('active');commitPendingDirection();};
+$('directionRight').onclick=()=>{state.pendingDirection='rechts';document.querySelectorAll('#directionLeft,#directionRight,#directionStraight').forEach(b=>b.classList.remove('active'));$('directionRight').classList.add('active');commitPendingDirection();};
+function commitPendingDirection(){
   const length=Number($('newMeasure').value.replace(',','.'));
   if(!length)return;
   if(state.editingId){
@@ -365,11 +373,12 @@ $('newCommandOk').onclick=()=>{
     if(command){command.laenge_cm=length;state.editingId=null;$('newMeasure').value='';recalculate();zoomLatest();return;}
   }
   const typ=state.pendingDirection==='links'?'links':state.pendingDirection==='rechts'?'rechts':'geradeaus';
-  const winkel=typ==='links'?-90:typ==='rechts'?90:0;
+  let winkel=typ==='links'?-90:typ==='rechts'?90:0;
+  if(typ==='geradeaus'&&state.commands.length===0)winkel=-90;
   const active=state.layers.find(l=>l.name===state.activeLayer)||state.layers[0];
   state.commands.push({id:makeId(),typ,winkel,laenge_cm:length,text_original:String(length),status:'ok',mode:'standard',color:active?.color||'#087ea4',layer:state.activeLayer});
   $('newMeasure').value='';recalculate();zoomLatest();
-};
+}
 $('dictationButton').onclick=()=>{
   const Recognition=globalThis.SpeechRecognition||globalThis.webkitSpeechRecognition;
   if(!Recognition)return;
@@ -447,6 +456,10 @@ $('numpad').addEventListener('pointerdown',e=>{
     if(target.classList.contains('angle-measure'))command.winkel=(command.winkel>=0?1:-1)*value;
     else command.laenge_cm=value;
     draw();saveDrawing(false);
+  }
+  if(state.editingId){
+    const command=state.commands.find(c=>c.id===state.editingId);
+    if(command){command.laenge_cm=Number(target.value.replace(',','.'))||0;recalculate();zoomLatest();}
   }
   if(state.editingId){
     const command=state.commands.find(c=>c.id===state.editingId);
