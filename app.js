@@ -164,7 +164,7 @@ function buildDraftMode(row,mode){
     const transcript=document.createElement('textarea');transcript.className='draft-dictation dictation-full';transcript.placeholder='Gesprochenes erscheint hier';
     const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';
     ok.onclick=()=>{const add=parseDirectionDictation(transcript.value);if(!add.length)return;state.commands.push(...add);renderCommandRows();recalculate();zoomLatest();};
-    row.append(transcript,ok);transcript.focus();
+    row.classList.add('dictation-row');row.append(transcript,ok);transcript.focus();
     placeNumpad();return;
   }
   if(mode==='coordinates'){
@@ -188,7 +188,7 @@ function buildDraftMode(row,mode){
     deviation.textContent=`X ${formatLength(g.current.x)} Y ${formatLength(g.current.y)} · Abweichung ${formatLength(gap)} cm`;
     const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';
     ok.onclick=()=>{state.commands.push({id:makeId(),typ:'schließen',winkel:0,laenge_cm:null,text_original:'schließen',status:'ok',mode:'close'});renderCommandRows();recalculate();zoomLatest();scrollToCanvasAndFocus();};
-    row.append(deviation,ok);return;
+    row.classList.add('close-row');row.append(deviation,ok);return;
   }
   const measure=document.createElement('input');measure.readOnly=true;measure.placeholder='Maß';measure.className='measure';
   const layerName=state.activeLayer;
@@ -375,12 +375,6 @@ $('undoLineButton').onclick=()=>{
 };
 $('hamburgerButton').onclick=()=>{$('drawingMenuPage').hidden=false;$('drawingView').querySelector('.drawing-header').hidden=true;$('drawingView').querySelector('.canvas-wrap').hidden=true;$('drawingView').querySelector('.drawing-tools').hidden=true;};
 $('closeMenuPage').onclick=()=>{$('drawingMenuPage').hidden=true;$('drawingView').querySelector('.drawing-header').hidden=false;$('drawingView').querySelector('.canvas-wrap').hidden=false;$('drawingView').querySelector('.drawing-tools').hidden=false;};
-document.querySelectorAll('[data-menu-target]').forEach(card=>card.onclick=()=>{
-  const target=card.dataset.menuTarget;
-  if(target==='settingsDialog'){$('drawingGridSetting').checked=state.grid;$('drawingDimensionsSetting').checked=state.dimensions;$('drawingAnglesSetting').checked=state.angles;$('lineZoomFactorSetting').value=state.lineZoomFactor;$('settingsDialog').showModal();}
-  else if(target==='exportArea'){$('drawingMenuPage').hidden=true;$('drawingView').querySelector('.drawing-header').hidden=false;$('drawingView').querySelector('.canvas-wrap').hidden=false;$('drawingView').querySelector('.drawing-tools').hidden=false;$('exportArea').hidden=false;}
-  else {$('drawingMenuPage').hidden=true;$('drawingView').querySelector('.drawing-header').hidden=false;$('drawingView').querySelector('.canvas-wrap').hidden=false;$('drawingView').querySelector('.drawing-tools').hidden=false;$('layerControls').hidden=false;}
-});
 $('fitButton').onclick=fitView;
 $('drawingGridSetting').onchange=e=>{state.grid=e.target.checked;draw();};
 $('drawingDimensionsSetting').onchange=e=>{state.dimensions=e.target.checked;localStorage.setItem('aufmass-dimensions',String(state.dimensions));draw();};

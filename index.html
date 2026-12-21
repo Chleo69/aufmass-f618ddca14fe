@@ -32,10 +32,35 @@
       <button id="hamburgerButton" aria-label="Menü">☰</button>
     </header>
     <section id="drawingMenuPage" class="drawing-menu-page" hidden>
-      <div class="menu-page-head"><h1>Menü</h1><button id="closeMenuPage" aria-label="Menü schließen">×</button></div>
-      <button class="menu-card" data-menu-target="layerControls"><strong>Layer</strong><span>Farben und Namen verwalten</span></button>
-      <button class="menu-card" data-menu-target="settingsDialog"><strong>Einstellungen</strong><span>Raster, Bemassung und Zoom</span></button>
-      <button class="menu-card" data-menu-target="exportArea"><strong>Export</strong><span>DXF, PNG, JSON und Teilen</span></button>
+      <header class="menu-page-head"><button id="closeMenuPage" aria-label="Zurück zur Zeichnung">‹</button><h1>Menü</h1><span></span></header>
+      <section class="menu-section">
+        <h2>Layer</h2>
+        <div id="layerControls" class="layer-controls">
+          <div class="layer-admin">
+            <select id="layerColor" aria-label="Layerfarbe">
+              <option value="#087ea4">Systemblau</option><option value="#ff0000">Rot</option>
+              <option value="#00aa00">Grün</option><option value="#0000ff">Blau</option><option value="#000000">Schwarz</option>
+            </select>
+            <input id="layerName" value="Standard" aria-label="Layername">
+            <button id="addLayer">Setzen</button>
+          </div>
+          <div id="activeLayerRow" class="active-layer-row"><select id="activeLayer" aria-label="Aktiver Layer"></select></div>
+        </div>
+      </section>
+      <section class="menu-section">
+        <h2>Einstellungen</h2>
+        <label class="setting"><span>Raster</span><input id="drawingGridSetting" type="checkbox" role="switch"></label>
+        <label class="setting"><span>Bemassung</span><input id="drawingDimensionsSetting" type="checkbox" role="switch"></label>
+        <label class="setting"><span>Winkelanzeige</span><input id="drawingAnglesSetting" type="checkbox" role="switch"></label>
+        <label class="setting"><span>Zoomfaktor neue Linie</span><input id="lineZoomFactorSetting" type="number" inputmode="decimal" min="0.5" max="3" step="0.1" value="1"></label>
+      </section>
+      <section class="menu-section">
+        <h2>Export</h2>
+        <div class="export-buttons">
+          <button id="dxfButton">DXF</button><button id="shareButton">Teilen</button>
+          <button id="pngButton">PNG</button><button id="jsonButton">JSON</button>
+        </div>
+      </section>
     </section>
     <div class="canvas-wrap">
       <canvas id="floorplan" aria-label="Grundriss-Zeichenfläche"></canvas>
@@ -43,22 +68,6 @@
     </div>
 
     <section class="drawing-tools">
-      <div id="layerControls" class="layer-controls" hidden>
-        <div class="layer-admin">
-          <select id="layerColor" aria-label="Layerfarbe">
-            <option value="#087ea4">Systemblau</option>
-            <option value="#ff0000">Rot</option>
-            <option value="#00aa00">Grün</option>
-            <option value="#0000ff">Blau</option>
-            <option value="#000000">Schwarz</option>
-          </select>
-          <input id="layerName" value="Standard" aria-label="Layername">
-          <button id="addLayer">Layer setzen</button>
-        </div>
-      </div>
-      <div id="activeLayerRow" class="active-layer-row">
-        <select id="activeLayer" aria-label="Aktiver Layer"></select>
-      </div>
       <div id="commandModeButtons" class="mode-buttons">
         <button data-mode="standard" class="active">RE LI</button>
         <button data-mode="coordinates">X-Y</button>
