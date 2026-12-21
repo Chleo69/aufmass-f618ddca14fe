@@ -345,8 +345,9 @@ floorplan().addEventListener('pointerup',e=>{
     if(hit?.command){state.editingId=hit.command.id;const draft=$('commandRows')?.querySelector('.draft-row');const measure=draft?.querySelector('.measure');if(measure){measure.value=formatLength(hit.command.laenge_cm).replace('.',',');measure.focus({preventScroll:true});}}
   }
   pointers.delete(e.pointerId);
+  if(pointers.size<2){pinchStart=null;pinchGestureAnchor=null;}
 });
-floorplan().addEventListener('pointercancel',e=>pointers.delete(e.pointerId));
+floorplan().addEventListener('pointercancel',e=>{pointers.delete(e.pointerId);if(pointers.size<2){pinchStart=null;pinchGestureAnchor=null;}});
 async function saveDrawing(closeAfter=false){
   if(!state.drawing)return;
   state.drawing.commands=state.commands;state.drawing.layers=state.layers;state.drawing.activeLayer=state.activeLayer;state.drawing.updated=Date.now();
@@ -368,7 +369,6 @@ $('drawingGridSetting').onchange=e=>{state.grid=e.target.checked;draw();};
 $('drawingDimensionsSetting').onchange=e=>{state.dimensions=e.target.checked;localStorage.setItem('aufmass-dimensions',String(state.dimensions));draw();};
 $('drawingAnglesSetting').onchange=e=>{state.angles=e.target.checked;localStorage.setItem('aufmass-angles',String(state.angles));draw();};
 $('lineZoomFactorSetting').onchange=e=>{state.lineZoomFactor=Math.max(.5,Math.min(3,Number(e.target.value)||1));localStorage.setItem('aufmass-line-zoom',String(state.lineZoomFactor));};
-$('settingsButton').onclick=()=>{$('drawingGridSetting').checked=state.grid;$('drawingDimensionsSetting').checked=state.dimensions;$('drawingAnglesSetting').checked=state.angles;$('lineZoomFactorSetting').value=state.lineZoomFactor;$('settingsDialog').showModal();};
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('active',x===b));
   $('libraryMain').hidden=b.dataset.view!=='library';$('settingsMain').hidden=b.dataset.view!=='settings';
@@ -394,7 +394,8 @@ $('addLayer').onclick=()=>{
 $('activeLayer').onchange=e=>{state.activeLayer=e.target.value;if(state.drawing){state.drawing.activeLayer=state.activeLayer;saveDrawing(false);}};
 function renderActiveLayers(){
   const select=$('activeLayer');select.innerHTML='';
-  state.layers.forEach(l=>{const o=document.createElement('option');o.value=l.name;o.textContent=`${l.name} – ${{'#ff0000':'Rot','#00aa00':'Grün','#0000ff':'Blau','#000000':'Schwarz'}[l.color]||l.color}`;select.append(o);});
+  const names={'#087ea4':'Systemblau','#ff0000':'Rot','#00aa00':'Grün','#0000ff':'Blau','#000000':'Schwarz'};
+  state.layers.forEach(l=>{const o=document.createElement('option');o.value=l.name;o.textContent=`${l.name} – ${names[l.color]||l.color}`;select.append(o);});
   select.value=state.activeLayer;
 }
 try{state.layers=state.drawing?.layers||[{name:'Standard',color:'#087ea4'}];}catch{}
