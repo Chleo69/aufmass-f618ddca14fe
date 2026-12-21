@@ -1,4 +1,4 @@
-const CACHE_VERSION = 33;
+const CACHE_VERSION = 35;
 const CACHE = `aufmass-v${CACHE_VERSION}`;
 const FILES=['./','./index.html','./style.css','./app.js','./parser.js','./geometry.js','./dxf.js','./storage.js','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png','./icons/icon-maskable-512.png','./icons/apple-touch-icon-180.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES))));

@@ -117,11 +117,26 @@ function renderCommandRows(){
     const command=state.commands.find(c=>c.id===state.editingId);
     if(command){
       const row=document.createElement('div');row.className='command-row edit-command-row';
+      if(command.mode==='coordinates'||command.mode==='xy'){
+        const x=document.createElement('input');x.readOnly=true;x.className='coord';x.value=command.relX??'';x.placeholder='X';
+        const y=document.createElement('input');y.readOnly=true;y.className='coord';y.value=command.relY??'';y.placeholder='Y';
+        const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';
+        ok.onclick=()=>updateCoordinateCommand(command,state.commands.indexOf(command),Number(x.value.replace(',','.')),Number(y.value.replace(',','.')));
+        row.append(x,y,ok);root.append(row);placeNumpad();return;
+      }
+      if(command.mode==='angle'){
+        const length=document.createElement('input');length.readOnly=true;length.className='measure';length.value=formatLength(command.laenge_cm).replace('.',',');
+        const angle=document.createElement('input');angle.readOnly=true;angle.className='angle-measure';angle.value=formatLength(Math.abs(command.winkel||0)).replace('.',',');
+        const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';
+        ok.onclick=()=>{command.laenge_cm=Number(length.value.replace(',','.'))||0;command.winkel=Number(angle.value.replace(',','.'))||0;state.editingId=null;recalculate();zoomLatest();renderCommandRows();};
+        row.append(length,angle,ok);root.append(row);placeNumpad();return;
+      }
+      if(command.mode==='close'){const g=buildGeometry(state.commands);const gap=Math.hypot(g.start.x-g.current.x,g.start.y-g.current.y);row.textContent=`X ${formatLength(g.current.x)} Y ${formatLength(g.current.y)} · Abweichung ${formatLength(gap)} cm`;root.append(row);placeNumpad();return;}
       const measure=document.createElement('input');measure.readOnly=true;measure.className='measure';measure.value=formatLength(command.laenge_cm).replace('.',',');
       const re=document.createElement('button');re.textContent='RE';re.className=command.typ==='rechts'?'direction active':'direction';
       const li=document.createElement('button');li.textContent='LI';li.className=command.typ==='links'?'direction active':'direction';
-      re.onclick=()=>{command.typ='rechts';command.winkel=90;re.classList.add('active');li.classList.remove('active');};
-      li.onclick=()=>{command.typ='links';command.winkel=-90;li.classList.add('active');re.classList.remove('active');};
+      re.onclick=()=>{command.typ='rechts';command.winkel=90;re.classList.add('active');li.classList.remove('active');recalculate();};
+      li.onclick=()=>{command.typ='links';command.winkel=-90;li.classList.add('active');re.classList.remove('active');recalculate();};
       const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';
       ok.onclick=()=>{command.laenge_cm=Number(measure.value.replace(',','.'))||0;state.editingId=null;recalculate();zoomLatest();renderCommandRows();};
       row.append(measure,re,li,ok);root.append(row);placeNumpad();return;
@@ -146,13 +161,11 @@ function placeNumpad(){
 function buildDraftMode(row,mode){
   row.innerHTML='';
   if(mode==='dictation'){
-    const mic=document.createElement('button');mic.textContent='🎤';mic.className='dictation-mic';mic.setAttribute('aria-label','Sprechen');
-    const transcript=document.createElement('textarea');transcript.className='draft-dictation';transcript.placeholder='Gesprochenes erscheint hier';
+    const transcript=document.createElement('textarea');transcript.className='draft-dictation dictation-full';transcript.placeholder='Gesprochenes erscheint hier';
     const ok=document.createElement('button');ok.textContent='OK';ok.className='ok';
     ok.onclick=()=>{const add=parseDirectionDictation(transcript.value);if(!add.length)return;state.commands.push(...add);renderCommandRows();recalculate();zoomLatest();};
-    const Recognition=globalThis.SpeechRecognition||globalThis.webkitSpeechRecognition;
-    if(Recognition){const r=new Recognition();r.lang='de-DE';r.continuous=true;r.interimResults=true;r.onresult=e=>{transcript.value=[...e.results].map(x=>x[0].transcript).join('');};mic.onclick=()=>r.start();}else mic.disabled=true;
-    row.append(mic,transcript,ok);placeNumpad();return;
+    row.append(transcript,ok);transcript.focus();
+    placeNumpad();return;
   }
   if(mode==='coordinates'){
     const x=document.createElement('input');x.readOnly=true;x.placeholder='X';x.className='coord';
@@ -360,10 +373,14 @@ $('undoLineButton').onclick=()=>{
   if(!state.commands.length)return;
   state.commands.pop();recalculate();zoomLatest();
 };
-$('hamburgerButton').onclick=()=>{$('headerMenu').hidden=!$('headerMenu').hidden;};
-$('settingsMenuButton').onclick=()=>{$('headerMenu').hidden=true;$('drawingGridSetting').checked=state.grid;$('drawingDimensionsSetting').checked=state.dimensions;$('drawingAnglesSetting').checked=state.angles;$('lineZoomFactorSetting').value=state.lineZoomFactor;$('settingsDialog').showModal();};
-$('headerExportButton').onclick=()=>{$('headerMenu').hidden=true;$('exportArea').hidden=!$('exportArea').hidden;};
-$('headerLayerButton').onclick=()=>{$('headerMenu').hidden=true;$('layerControls').hidden=!$('layerControls').hidden;};
+$('hamburgerButton').onclick=()=>{$('drawingMenuPage').hidden=false;$('drawingView').querySelector('.drawing-header').hidden=true;$('drawingView').querySelector('.canvas-wrap').hidden=true;$('drawingView').querySelector('.drawing-tools').hidden=true;};
+$('closeMenuPage').onclick=()=>{$('drawingMenuPage').hidden=true;$('drawingView').querySelector('.drawing-header').hidden=false;$('drawingView').querySelector('.canvas-wrap').hidden=false;$('drawingView').querySelector('.drawing-tools').hidden=false;};
+document.querySelectorAll('[data-menu-target]').forEach(card=>card.onclick=()=>{
+  const target=card.dataset.menuTarget;
+  if(target==='settingsDialog'){$('drawingGridSetting').checked=state.grid;$('drawingDimensionsSetting').checked=state.dimensions;$('drawingAnglesSetting').checked=state.angles;$('lineZoomFactorSetting').value=state.lineZoomFactor;$('settingsDialog').showModal();}
+  else if(target==='exportArea'){$('drawingMenuPage').hidden=true;$('drawingView').querySelector('.drawing-header').hidden=false;$('drawingView').querySelector('.canvas-wrap').hidden=false;$('drawingView').querySelector('.drawing-tools').hidden=false;$('exportArea').hidden=false;}
+  else {$('drawingMenuPage').hidden=true;$('drawingView').querySelector('.drawing-header').hidden=false;$('drawingView').querySelector('.canvas-wrap').hidden=false;$('drawingView').querySelector('.drawing-tools').hidden=false;$('layerControls').hidden=false;}
+});
 $('fitButton').onclick=fitView;
 $('drawingGridSetting').onchange=e=>{state.grid=e.target.checked;draw();};
 $('drawingDimensionsSetting').onchange=e=>{state.dimensions=e.target.checked;localStorage.setItem('aufmass-dimensions',String(state.dimensions));draw();};

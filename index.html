@@ -30,12 +30,13 @@
       <button id="drawingTitle" class="drawing-title">Zeichnung</button>
       <button id="undoLineButton" aria-label="Letzte Befehlszeile löschen">↶</button>
       <button id="hamburgerButton" aria-label="Menü">☰</button>
-      <div id="headerMenu" class="header-menu" hidden>
-        <button id="settingsMenuButton">Einstellungen</button>
-        <button id="headerExportButton">Export</button>
-        <button id="headerLayerButton">Layer</button>
-      </div>
     </header>
+    <section id="drawingMenuPage" class="drawing-menu-page" hidden>
+      <div class="menu-page-head"><h1>Menü</h1><button id="closeMenuPage" aria-label="Menü schließen">×</button></div>
+      <button class="menu-card" data-menu-target="layerControls"><strong>Layer</strong><span>Farben und Namen verwalten</span></button>
+      <button class="menu-card" data-menu-target="settingsDialog"><strong>Einstellungen</strong><span>Raster, Bemassung und Zoom</span></button>
+      <button class="menu-card" data-menu-target="exportArea"><strong>Export</strong><span>DXF, PNG, JSON und Teilen</span></button>
+    </section>
     <div class="canvas-wrap">
       <canvas id="floorplan" aria-label="Grundriss-Zeichenfläche"></canvas>
       <button id="fitButton" class="fit-button" aria-label="Ganze Zeichnung anzeigen">▭</button>
